@@ -5,7 +5,6 @@ if (!process.env.INSTANCE_CONNECTION_NAME) {
   throw new Error('INSTANCE_CONNECTION_NAME is not set (check .env)');
 }
 
-// The connector authenticates with Application Default Credentials, so no proxy is needed
 const connector = new Connector();
 const clientOpts = await connector.getOptions({
   instanceConnectionName: process.env.INSTANCE_CONNECTION_NAME,
