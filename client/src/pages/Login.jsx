@@ -27,6 +27,7 @@ export default function Login() {
   return (
     <div className="auth-page">
       <form className="auth-card" onSubmit={handleSubmit} noValidate>
+        <Link to="/welcome" className="auth-brand">Choreography</Link>
         <h1>Log in</h1>
         <p className="auth-sub">Welcome back. Log in to see your tasks.</p>
 
@@ -55,7 +56,7 @@ export default function Login() {
           />
         </label>
 
-        <button type="submit" className="btn-primary" disabled={submitting || !email || !password}>
+        <button type="submit" className="btn btn-primary btn-block" disabled={submitting || !email || !password}>
           {submitting ? 'Logging in…' : 'Log in'}
         </button>
 

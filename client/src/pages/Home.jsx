@@ -8,7 +8,7 @@ export default function Home() {
     <div className="home-placeholder">
       <header>
         <h1>Hi, {user.first_name}</h1>
-        <button className="btn-secondary" onClick={logout}>Log out</button>
+        <button className="btn" onClick={logout}>Log out</button>
       </header>
       <p>You're logged in as {user.email}. The My Tasks dashboard goes here next.</p>
     </div>

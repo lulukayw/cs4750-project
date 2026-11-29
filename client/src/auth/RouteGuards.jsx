@@ -1,11 +1,11 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext.jsx';
 
-// Only for logged-in users; others are sent to /login and returned afterwards
+// Only for logged-in users; others are sent to /welcome and returned afterwards
 export function RequireAuth() {
   const { user } = useAuth();
   const location = useLocation();
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (!user) return <Navigate to="/welcome" replace state={{ from: location.pathname }} />;
   return <Outlet />;
 }
 

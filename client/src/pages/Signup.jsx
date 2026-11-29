@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Plus, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext.jsx';
 
 // Same patterns as the CHECK constraints in sql/schema.sql
@@ -81,6 +82,7 @@ export default function Signup() {
   return (
     <div className="auth-page">
       <form className="auth-card" onSubmit={handleSubmit} noValidate>
+        <Link to="/welcome" className="auth-brand">Choreography</Link>
         <h1>Create an account</h1>
         <p className="auth-sub">Share tasks and chore rotations with your groups.</p>
 
@@ -134,7 +136,7 @@ export default function Signup() {
                 />
                 {(fields.phones.length > 1 || phone) && (
                   <button type="button" className="btn-icon" onClick={() => removePhone(i)} aria-label="Remove phone number">
-                    ×
+                    <X size={16} />
                   </button>
                 )}
               </div>
@@ -142,11 +144,11 @@ export default function Signup() {
             </div>
           ))}
           <button type="button" className="btn-link" onClick={addPhone}>
-            + Add another number
+            <Plus size={14} /> Add another number
           </button>
         </fieldset>
 
-        <button type="submit" className="btn-primary" disabled={submitting}>
+        <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
           {submitting ? 'Creating account…' : 'Sign up'}
         </button>
 
