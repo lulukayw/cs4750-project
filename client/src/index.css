@@ -1,6 +1,7 @@
 /* Choreography: minimal, Todoist-style look from the Figma design */
 :root {
   --bg: #ffffff;
+  --sidebar-bg: #fafafa;
   --text: #1e1e1e;
   --muted: #757575;
   --faint: #b3b3b3;
@@ -12,7 +13,10 @@
   --accent-bg: #d3e5d5;       /* active nav highlight */
   --danger: #c62828;
   --danger-bg: #fdecea;
+  --overlay: rgba(0, 0, 0, 0.08);
   --radius: 6px;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 6px 24px rgba(0, 0, 0, 0.12);
 
   font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 14px;
@@ -161,8 +165,386 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
   .field-row { flex-direction: column; gap: 1rem; }
 }
 
-/* ---------- Temporary home page (until the main app pages are built) ---------- */
-.home-placeholder { max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
-.home-placeholder header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
-.home-placeholder h1 { font-size: 1.25rem; font-weight: 600; }
-.home-placeholder p { color: var(--muted); }
+/* ---------- App shell: sidebar + main ---------- */
+.app { display: flex; min-height: 100vh; }
+
+.sidebar {
+  flex: none;
+  width: 260px;
+  height: 100vh;
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 1rem 0.6rem 0.75rem;
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--border);
+}
+
+.sidebar-user {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.4rem 1rem;
+  margin-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+.avatar {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.sidebar-user-text { text-align: right; line-height: 1.25; }
+.sidebar-user-text small { display: block; font-size: 0.7rem; color: var(--muted); }
+.sidebar-user-text strong { font-size: 0.85rem; }
+
+.nav { display: flex; flex-direction: column; gap: 2px; }
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: none;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font-size: 0.875rem;
+  text-align: left;
+  text-decoration: none;
+}
+.nav-item:hover { background: var(--hover); text-decoration: none; }
+.nav-item.active { background: var(--accent-bg); color: var(--accent); }
+.nav-item svg { flex: none; }
+
+.sidebar-divider { height: 1px; margin: 0.75rem 0.4rem; background: var(--border); }
+.sidebar-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.1rem 0.2rem 0.3rem 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.btn-icon-sm { width: 1.6rem; height: 1.6rem; }
+.sidebar-empty { padding: 0.2rem 0.6rem; font-size: 0.8rem; color: var(--faint); }
+
+.sidebar-footer { margin-top: auto; display: flex; align-items: center; justify-content: space-between; }
+
+/* main fills the viewport and scrolls itself, so full-height children (Upcoming) can reach the bottom */
+.main {
+  flex: 1;
+  min-width: 0;
+  height: 100vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 1.25rem 1.5rem 0;
+}
+.main-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 1rem;
+  margin-bottom: 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+.main-header h1 { font-size: 1.25rem; font-weight: 600; }
+
+/* Collapsed sidebar: only the toggle remains, pinned bottom-left like the design */
+.app.collapsed .sidebar { display: none; }
+.sidebar-reopen { position: fixed; left: 0.75rem; bottom: 0.75rem; }
+
+@media (max-width: 720px) {
+  .sidebar { position: fixed; z-index: 20; left: 0; box-shadow: var(--shadow-lg); }
+  .main { padding: 1rem 1rem 0; }
+}
+
+/* ---------- Task cards (Today / Upcoming / Group views) ---------- */
+/* Fills the rest of the page so the horizontal scrollbar sits at the bottom of the window */
+.day-columns {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 1.5rem;
+  overflow: auto;
+  padding-bottom: 1rem;
+}
+.day-column { flex: none; width: 260px; }
+.day-heading { margin-bottom: 0.5rem; font-size: 0.85rem; font-weight: 600; }
+
+.task-list { display: flex; flex-direction: column; gap: 0.4rem; margin: 0 0 0.5rem; padding: 0; list-style: none; }
+.task-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.7rem 0.75rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: var(--shadow);
+}
+.task-check {
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-top: 1px;
+  padding: 0;
+  border: 1px solid var(--faint);
+  border-radius: 50%;
+  background: var(--hover);
+}
+.task-check:hover { border-color: var(--accent); }
+.task-check.done { background: var(--accent); border-color: var(--accent); }
+.task-name { font-size: 0.85rem; }
+.task-group { margin-top: 0.15rem; font-size: 0.72rem; color: var(--muted); }
+.task-card.done .task-name { color: var(--muted); text-decoration: line-through; }
+
+.empty-state { color: var(--muted); font-size: 0.875rem; }
+
+/* ---------- Modals (Add Task, Search) ---------- */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 18vh 1rem 1rem;
+  background: var(--overlay);
+}
+.modal {
+  width: 100%;
+  max-width: 480px;
+  background: var(--bg);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.9rem 1rem 0.9rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+.modal-header h2 { font-size: 1rem; font-weight: 600; }
+.modal-body { display: flex; flex-direction: column; gap: 0.75rem; padding: 1.1rem 1.25rem; }
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid var(--border);
+}
+.modal-text { margin: 0; line-height: 1.5; }
+
+/* ---------- Shared bits ---------- */
+.muted { color: var(--muted); }
+.hint { margin: 0; color: var(--muted); font-size: 0.8rem; }
+.truncate { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stack { display: flex; flex-direction: column; gap: 1rem; }
+.row-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.status-ok { color: var(--accent); font-size: 0.85rem; }
+.overdue { color: var(--danger); }
+
+.field { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; font-weight: 500; }
+
+.btn-danger { border-color: var(--danger); background: var(--danger); color: #fff; }
+.btn-danger:hover:not(:disabled) { background: #a51f1f; }
+.btn-danger-outline { color: var(--danger); }
+.btn-icon.danger:hover { color: var(--danger); background: var(--danger-bg); }
+
+.tag {
+  flex: none;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.badge {
+  margin-left: auto;
+  min-width: 1.25rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  text-align: center;
+}
+
+.avatar-sm { flex: none; width: 1.75rem; height: 1.75rem; font-size: 0.7rem; }
+
+/* Sidebar user block is a link to the profile page */
+a.sidebar-user { color: var(--text); text-decoration: none; border-radius: var(--radius); padding-top: 0.4rem; }
+a.sidebar-user:hover { background: var(--hover); }
+a.sidebar-user.active { background: var(--accent-bg); }
+a.sidebar-user.active .avatar { background: var(--bg); }
+.sidebar-groups { overflow-y: auto; min-height: 0; }
+
+.task-check { display: inline-flex; align-items: center; justify-content: center; color: #fff; }
+
+.header-actions { margin-left: auto; display: flex; align-items: center; gap: 0.25rem; }
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.section-heading .count { color: var(--muted); font-weight: 400; }
+.task-list + .section-heading, .empty-state + .section-heading, .people-list + .section-heading { margin-top: 1.5rem; }
+
+.panel {
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* ---------- Group page ---------- */
+.group-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 2rem;
+  align-items: start;
+  padding-bottom: 2rem;
+}
+.group-layout .task-list { max-width: 560px; }
+
+.people-list, .invite-list { display: flex; flex-direction: column; gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
+.person-row { display: flex; align-items: center; gap: 0.6rem; font-size: 0.85rem; }
+.person-text { flex: 1; min-width: 0; }
+.person-sub { color: var(--muted); font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 900px) {
+  .group-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- Invites modal ---------- */
+.invite-list { gap: 0; }
+.invite-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.invite-row:first-child { padding-top: 0; }
+.invite-row:last-child { border-bottom: none; padding-bottom: 0; }
+.invite-group { font-weight: 600; font-size: 0.9rem; }
+@media (max-width: 420px) {
+  .invite-row { flex-direction: column; align-items: stretch; }
+}
+
+/* ---------- Profile page ---------- */
+.profile { display: flex; flex-direction: column; gap: 1rem; max-width: 560px; padding-bottom: 2rem; }
+.profile-hero { display: flex; align-items: center; gap: 0.8rem; margin-bottom: 0.25rem; }
+.profile-hero .avatar { width: 3rem; height: 3rem; font-size: 1.05rem; }
+.profile-name { font-size: 1.05rem; font-weight: 600; }
+
+.phone-list { margin: 0 0 0.75rem; padding: 0; list-style: none; }
+.phone-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.875rem;
+}
+.inline-form { display: flex; gap: 0.5rem; margin-bottom: 0.3rem; }
+.inline-form input { flex: 1; }
+
+@media (max-width: 420px) {
+  .field-row { flex-direction: column; gap: 1rem; }
+}
+
+/* ---------- Add Task / Search modals ---------- */
+select, textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+select { padding: 0.35rem 0.5rem; font-size: 0.85rem; }
+select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-bg); }
+.input-sm { width: auto; padding: 0.3rem 0.5rem; font-size: 0.85rem; }
+
+.quick-add { display: flex; flex-direction: column; gap: 0.6rem; }
+.quick-add-name, .quick-add-desc {
+  width: 100%;
+  padding: 0;
+  border: none;
+  resize: none;
+  box-shadow: none;
+}
+.quick-add-name { font-size: 1.05rem; font-weight: 600; }
+.quick-add-desc { font-size: 0.875rem; color: var(--muted); }
+.quick-add-name:focus, .quick-add-desc:focus { box-shadow: none; }
+
+.option-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border);
+}
+.quick-add-desc + .option-row { margin-top: 0.25rem; }
+.option-icon { color: var(--muted); }
+.option-label { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--muted); }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  font-size: 0.8rem;
+}
+.chip:hover { background: var(--hover); }
+.chip.selected { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
+.chip .avatar-sm { width: 1.25rem; height: 1.25rem; font-size: 0.55rem; }
+
+.search-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--muted);
+}
+.search-bar:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-bg); }
+.search-bar input { border: none; padding: 0.55rem 0; }
+.search-bar input:focus { box-shadow: none; }
+
+.filters { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+.checkbox { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.8rem; color: var(--muted); }
+.checkbox input { width: auto; accent-color: var(--accent); }
+
+.search-results { max-height: 50vh; overflow-y: auto; margin: 0 -0.25rem; padding: 0 0.25rem 0.25rem; }
+.result-count { display: flex; align-items: center; gap: 0.75rem; margin: 0 0 0.5rem; font-size: 0.8rem; color: var(--muted); }
+
+/* Task card text: a button when the card opens something */
+.task-body { flex: 1; min-width: 0; padding: 0; border: none; background: none; text-align: left; }
+.task-body .task-name, .task-body .task-group { display: block; }
+button.task-body:hover .task-name { color: var(--accent); }
+
+.add-task-link { margin-top: 0.25rem; }

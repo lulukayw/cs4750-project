@@ -12,6 +12,6 @@ export function RequireAuth() {
 // Only for logged-out users (login, signup); logged-in users go home
 export function GuestOnly() {
   const { user } = useAuth();
-  if (user) return <Navigate to="/" replace />;
+  if (user) return <Navigate to="/today" replace />;
   return <Outlet />;
 }

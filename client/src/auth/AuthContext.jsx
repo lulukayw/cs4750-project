@@ -22,7 +22,8 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, login, signup, logout }}>
+    // updateUser: lets the profile page show edited name/email right away
+    <AuthContext.Provider value={{ user, login, signup, logout, updateUser: setUser }}>
       {children}
     </AuthContext.Provider>
   );
