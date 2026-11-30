@@ -2,9 +2,12 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pool from './db.js';
+import authRouter from './auth.js';
 
 const app = express();
 app.use(express.json());
+
+app.use('/api/auth', authRouter);
 
 // DB connectivity check: returns the database name and its tables
 app.get('/api/health', async (req, res) => {
@@ -19,6 +22,9 @@ app.get('/api/health', async (req, res) => {
     res.status(500).json({ ok: false, error: err.code || err.message });
   }
 });
+
+// Unknown API routes get a JSON 404 instead of the React page
+app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
 // Serve the built React app
 const __dirname = path.dirname(fileURLToPath(import.meta.url));

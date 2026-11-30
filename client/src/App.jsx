@@ -1,35 +1,34 @@
-import { useEffect, useState } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from './auth/AuthContext.jsx';
+import { GuestOnly, RequireAuth } from './auth/RouteGuards.jsx';
+import AppLayout from './components/AppLayout.jsx';
+import Landing from './pages/Landing.jsx';
+import Login from './pages/Login.jsx';
+import Signup from './pages/Signup.jsx';
+import GroupPage from './pages/GroupPage.jsx';
+import Profile from './pages/Profile.jsx';
+import Today from './pages/Today.jsx';
+import Upcoming from './pages/Upcoming.jsx';
 
 export default function App() {
-  const [status, setStatus] = useState(null);
-
-  useEffect(() => {
-    fetch('/api/health')
-      .then((res) => res.json())
-      .then(setStatus)
-      .catch(() => setStatus({ ok: false, error: 'API server is not reachable' }));
-  }, []);
-
   return (
-    <div style={{ maxWidth: 600, margin: '2rem auto', padding: '0 1rem', fontFamily: 'system-ui' }}>
-      <h1>CS 4750 Project</h1>
-      {!status && <p>Connecting to database…</p>}
-      {status?.ok === false && (
-        <p style={{ color: 'crimson' }}>Database connection failed: {status.error}</p>
-      )}
-      {status?.ok && (
-        <>
-          <p style={{ color: 'green' }}>Successfully connected to database <code>{status.db}</code>.</p>
-          <h2>Tables ({status.tables.length})</h2>
-          {status.tables.length === 0 ? (
-            <p>No tables yet. Run <code>sql/schema.sql</code> to create them.</p>
-          ) : (
-            <ul>
-              {status.tables.map((t) => <li key={t}><code>{t}</code></li>)}
-            </ul>
-          )}
-        </>
-      )}
-    </div>
+    <AuthProvider>
+      <Routes>
+        <Route element={<GuestOnly />}>
+          <Route path="/welcome" element={<Landing />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/signup" element={<Signup />} />
+        </Route>
+        <Route element={<RequireAuth />}>
+          <Route element={<AppLayout />}>
+            <Route path="/today" element={<Today />} />
+            <Route path="/upcoming" element={<Upcoming />} />
+            <Route path="/groups/:groupId" element={<GroupPage />} />
+            <Route path="/profile" element={<Profile />} />
+          </Route>
+        </Route>
+        <Route path="*" element={<Navigate to="/today" replace />} />
+      </Routes>
+    </AuthProvider>
   );
 }
