@@ -11,11 +11,9 @@ router.get('/', async (req, res) => {
     const conn = await pool.getConnection();
     try {
         conn.beginTransaction();
-        const [result] = await conn.execute('SELECT `Group`.name FROM User_Group JOIN `Group` ON User_Group.group_id = `Group`.group_id WHERE User_Group.user_id = ?;', [userId]);
-        console.log(result)
-        return res.status(200).json({
-            groups: result.map((item) => item.name)
-        })
+        const [result] = await conn.execute('SELECT `Group`.name, `Group`.group_id FROM User_Group JOIN `Group` ON User_Group.group_id = `Group`.group_id WHERE User_Group.user_id = ?;', [userId]);
+        
+        return res.status(200).json({ groups: result });
     } catch (err) {
         if (err.code === 'ER_CHECK_CONSTRAINT_VIOLATED') {
             return res.status(400).json({
