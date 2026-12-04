@@ -5,6 +5,8 @@ import * as data from '../data.js';
 import { combineDateTime, toDateInput } from '../dates.js';
 import Avatar from './Avatar.jsx';
 import Modal from './Modal.jsx';
+import { LabelPicker, RepeatPicker } from './TaskOptions.jsx';
+import { repeatError } from '../taskRules.js';
 
 function addDays(n) {
   const d = new Date();
@@ -12,7 +14,7 @@ function addDays(n) {
   return toDateInput(d);
 }
 
-// Todoist-style quick add: name, description, due date, group, assignees
+// Todoist-style quick add: name, description, due date, group, labels, repeat, assignees
 export default function AddTaskModal({ groups, defaultGroupId, onClose, onCreated }) {
   const { user } = useAuth();
   const [name, setName] = useState('');
@@ -22,15 +24,22 @@ export default function AddTaskModal({ groups, defaultGroupId, onClose, onCreate
   const [groupId, setGroupId] = useState(defaultGroupId ?? groups[0]?.group_id ?? null);
   const [members, setMembers] = useState([]);
   const [assignees, setAssignees] = useState([]);
+  const [labels, setLabels] = useState([]); // the chosen group's labels
+  const [labelIds, setLabelIds] = useState([]);
+  const [repeat, setRepeat] = useState(null); // null or { frequency, rotation }
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // Load the chosen group's members for the assignee picker
+  // Load the chosen group's members and labels for the pickers
   useEffect(() => {
     if (!groupId) return;
     let current = true;
-    data.listGroupMembers(groupId)
-      .then((m) => current && setMembers(m))
+    Promise.all([data.listGroupMembers(groupId), data.listGroupLabels(groupId)])
+      .then(([m, l]) => {
+        if (!current) return;
+        setMembers(m);
+        setLabels(l);
+      })
       .catch((err) => current && setError(err.message));
     return () => { current = false; };
   }, [groupId]);
@@ -38,7 +47,11 @@ export default function AddTaskModal({ groups, defaultGroupId, onClose, onCreate
   function changeGroup(id) {
     setGroupId(id);
     setMembers([]);
-    setAssignees([]); // assignees must be members of the task's group
+    setLabels([]);
+    // assignees, rotation and labels all have to belong to the task's group
+    setAssignees([]);
+    setLabelIds([]);
+    setRepeat(repeat && { ...repeat, rotation: [] });
   }
 
   function toggleAssignee(id) {
@@ -49,14 +62,19 @@ export default function AddTaskModal({ groups, defaultGroupId, onClose, onCreate
     e.preventDefault();
     if (!name.trim()) return setError('Give the task a name');
     if (!groupId) return setError('Choose a group');
+    const dueDate = combineDateTime(date, time);
+    const problem = repeatError(repeat, dueDate);
+    if (problem) return setError(problem);
     setBusy(true);
     try {
       await data.createTask({
         name: name.trim(),
         description: description.trim(),
         groupId,
-        dueDate: combineDateTime(date, time),
-        assignees,
+        dueDate,
+        assignees: repeat ? [repeat.rotation[0]] : assignees,
+        labelIds,
+        repeat,
       });
       onCreated(groupId);
     } catch (err) {
@@ -129,21 +147,33 @@ export default function AddTaskModal({ groups, defaultGroupId, onClose, onCreate
           </select>
         </div>
 
-        <div className="option-row">
-          <Users size={16} className="option-icon" aria-hidden="true" />
-          <span className="option-label">Assign to</span>
-          {members.map((m) => (
-            <button
-              key={m.user_id}
-              type="button"
-              className={`chip${assignees.includes(m.user_id) ? ' selected' : ''}`}
-              aria-pressed={assignees.includes(m.user_id)}
-              onClick={() => toggleAssignee(m.user_id)}
-            >
-              <Avatar user={m} small /> {m.user_id === user.user_id ? 'Me' : m.first_name}
-            </button>
-          ))}
-        </div>
+        <LabelPicker labels={labels} selected={labelIds} onChange={setLabelIds} />
+
+        <RepeatPicker
+          members={members}
+          value={repeat}
+          onChange={(r) => { setRepeat(r); setError(''); }}
+          currentUserId={user.user_id}
+        />
+
+        {/* A repeating task is assigned by its rotation, so the assignee picker only shows for one-off tasks */}
+        {!repeat && (
+          <div className="option-row">
+            <Users size={16} className="option-icon" aria-hidden="true" />
+            <span className="option-label">Assign to</span>
+            {members.map((m) => (
+              <button
+                key={m.user_id}
+                type="button"
+                className={`chip${assignees.includes(m.user_id) ? ' selected' : ''}`}
+                aria-pressed={assignees.includes(m.user_id)}
+                onClick={() => toggleAssignee(m.user_id)}
+              >
+                <Avatar user={m} small /> {m.user_id === user.user_id ? 'Me' : m.first_name}
+              </button>
+            ))}
+          </div>
+        )}
 
         {error && <span className="field-error">{error}</span>}
       </form>

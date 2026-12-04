@@ -32,36 +32,50 @@ function matchesDate(task, when, from, to) {
   return (!from || day >= from) && (!to || day <= to);
 }
 
-// Search every task in your groups by text, filtered by group and due date
+// Search every task in your groups by text, filtered by group, label and due date
 export default function SearchModal({ groups, onClose, onOpenTask, onTasksChanged }) {
   const { user } = useAuth();
   const [tasks, setTasks] = useState(null);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [groupId, setGroupId] = useState('all');
+  const [labelName, setLabelName] = useState('all'); // by name, so "Chores" matches across groups
   const [when, setWhen] = useState('any');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [showDone, setShowDone] = useState(false);
 
+  const loadTasks = () => data.listMyTasks(user).then(setTasks).catch((err) => setError(err.message));
+
   useEffect(() => {
     data.listMyTasks(user).then(setTasks).catch((err) => setError(err.message));
   }, [user]);
+
+  // Label names used by tasks in the chosen group (or all groups), for the label filter
+  const labelNames = [...new Set(
+    (tasks ?? [])
+      .filter((t) => groupId === 'all' || t.group_id === Number(groupId))
+      .flatMap((t) => (t.labels ?? []).map((l) => l.name)),
+  )].sort((a, b) => a.localeCompare(b));
 
   const q = query.trim().toLowerCase();
   const results = (tasks ?? [])
     .filter((t) => !q || t.name.toLowerCase().includes(q) || t.description?.toLowerCase().includes(q))
     .filter((t) => groupId === 'all' || t.group_id === Number(groupId))
+    .filter((t) => labelName === 'all' || (t.labels ?? []).some((l) => l.name === labelName))
     .filter((t) => matchesDate(t, when, from, to))
     .filter((t) => showDone || !t.is_complete)
     .sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'));
 
-  const filtersActive = q || groupId !== 'all' || when !== 'any' || showDone;
+  const filtersActive = q || groupId !== 'all' || labelName !== 'all' || when !== 'any' || showDone;
 
   async function toggle(task) {
-    setTasks(tasks.map((t) => (t.task_id === task.task_id ? { ...t, is_complete: !t.is_complete } : t)));
+    // A recurring task moves to its next person and date rather than ticking, so reload instead of guessing
+    const rotates = task.cycle && !task.is_complete;
+    if (!rotates) setTasks(tasks.map((t) => (t.task_id === task.task_id ? { ...t, is_complete: !t.is_complete } : t)));
     try {
-      await data.setTaskComplete(task.task_id, !task.is_complete);
+      await data.completeTask(task);
+      if (rotates) await loadTasks();
       onTasksChanged();
     } catch (err) {
       setError(err.message);
@@ -87,10 +101,16 @@ export default function SearchModal({ groups, onClose, onOpenTask, onTasksChange
       </div>
 
       <div className="filters">
-        <select value={groupId} onChange={(e) => setGroupId(e.target.value)} aria-label="Filter by group">
+        <select value={groupId} onChange={(e) => { setGroupId(e.target.value); setLabelName('all'); }} aria-label="Filter by group">
           <option value="all">All groups</option>
           {groups.map((g) => <option key={g.group_id} value={g.group_id}>{g.name}</option>)}
         </select>
+        {labelNames.length > 0 && (
+          <select value={labelName} onChange={(e) => setLabelName(e.target.value)} aria-label="Filter by label">
+            <option value="all">All labels</option>
+            {labelNames.map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        )}
         <select value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Filter by due date">
           {Object.entries(DATE_FILTERS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
@@ -123,7 +143,7 @@ export default function SearchModal({ groups, onClose, onOpenTask, onTasksChange
                 <button
                   type="button"
                   className="btn-link"
-                  onClick={() => { setQuery(''); setGroupId('all'); setWhen('any'); setFrom(''); setTo(''); setShowDone(false); }}
+                  onClick={() => { setQuery(''); setGroupId('all'); setLabelName('all'); setWhen('any'); setFrom(''); setTo(''); setShowDone(false); }}
                 >
                   Clear filters
                 </button>

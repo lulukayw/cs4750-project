@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
-import { LogOut, Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
+import { LogOut, Pencil, Plus, Repeat, Trash2, UserPlus } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import * as data from '../data.js';
 import { formatDay, formatShortDate, isOverdue } from '../dates.js';
 import Avatar from '../components/Avatar.jsx';
 import Modal, { ConfirmDialog } from '../components/Modal.jsx';
+import LabelDialog from '../components/LabelDialog.jsx';
 import TaskCard from '../components/TaskCard.jsx';
+import TaskSettingsModal from '../components/TaskSettingsModal.jsx';
+import { LabelPill } from '../components/TaskOptions.jsx';
+import { FREQUENCIES } from '../taskRules.js';
 
 const EMAIL_RE = /^[^@ ]+@[^@ ]+[.][^@ ]+$/; // same as chk_invite_invitee
 
@@ -22,11 +26,18 @@ function GroupPage({ groupId }) {
   const navigate = useNavigate();
 
   const [detail, setDetail] = useState(null); // { group, members, tasks, invites }
+  const [labels, setLabels] = useState([]);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState(''); // e.g. who a recurring task passed to
   const [dialog, setDialog] = useState(null); // 'invite' | 'rename' | 'leave' | 'delete'
+  const [labelDialog, setLabelDialog] = useState(null); // null | { label } (label null = new)
+  const [openTask, setOpenTask] = useState(null); // task whose labels/repeat are being edited
+  const [labelFilter, setLabelFilter] = useState(null); // label_id or null
 
   const load = useCallback(() => {
-    return data.getGroup(groupId).then(setDetail).catch((err) => setError(err.message));
+    return Promise.all([data.getGroup(groupId), data.listGroupLabels(groupId)])
+      .then(([d, l]) => { setDetail(d); setLabels(l); })
+      .catch((err) => setError(err.message));
   }, [groupId]);
 
   // taskVersion changes after Add Task / Search edit tasks, so reload then too
@@ -45,8 +56,19 @@ function GroupPage({ groupId }) {
   };
 
   const byDue = (a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999');
-  const todo = tasks.filter((t) => !t.is_complete).sort(byDue);
-  const done = tasks.filter((t) => t.is_complete).sort(byDue);
+  const hasLabel = (t) => !labelFilter || (t.labels ?? []).some((l) => l.label_id === labelFilter);
+  const shown = tasks.filter(hasLabel);
+  const todo = shown.filter((t) => !t.is_complete).sort(byDue);
+  const done = shown.filter((t) => t.is_complete).sort(byDue);
+  const recurring = tasks.filter((t) => t.cycle).sort(byDue);
+
+  // Whose turn it is now and next, from the rotation order and current_position
+  function turns(cycle) {
+    const rotation = cycle.rotation ?? [];
+    if (!rotation.length) return { now: null, next: null };
+    const pos = cycle.current_position % rotation.length;
+    return { now: memberName(rotation[pos]), next: memberName(rotation[(pos + 1) % rotation.length]) };
+  }
 
   function taskDetail(t) {
     const parts = [];
@@ -58,10 +80,24 @@ function GroupPage({ groupId }) {
   }
 
   async function toggleTask(t) {
+    setNotice('');
+    // A recurring task rotates to the next person instead of being marked done, so reload to show it
+    if (t.cycle && !t.is_complete) {
+      try {
+        await data.completeTask(t);
+        const { next } = turns(t.cycle);
+        const who = next === 'You' ? "You're" : `${next} is`;
+        setNotice(next ? `"${t.name}" is done for this round. ${who} up next.` : `"${t.name}" is done for this round.`);
+        load();
+      } catch (err) {
+        setError(err.message);
+      }
+      return;
+    }
     // Update the card right away, then save
     setDetail({ ...detail, tasks: tasks.map((x) => (x.task_id === t.task_id ? { ...x, is_complete: !x.is_complete } : x)) });
     try {
-      await data.setTaskComplete(t.task_id, !t.is_complete);
+      await data.completeTask(t);
     } catch (err) {
       setError(err.message);
     }
@@ -101,13 +137,33 @@ function GroupPage({ groupId }) {
 
       <div className="group-layout">
         <section>
+          {labels.length > 0 && (
+            <div className="filters label-filter" role="group" aria-label="Filter by label">
+              <button type="button" className={`chip${labelFilter === null ? ' selected' : ''}`} onClick={() => setLabelFilter(null)}>
+                All
+              </button>
+              {labels.map((l) => (
+                <button
+                  key={l.label_id}
+                  type="button"
+                  className={`chip${labelFilter === l.label_id ? ' selected' : ''}`}
+                  aria-pressed={labelFilter === l.label_id}
+                  onClick={() => setLabelFilter(labelFilter === l.label_id ? null : l.label_id)}
+                >
+                  <span className="label-dot" style={{ background: l.color }} aria-hidden="true" /> {l.name}
+                </button>
+              ))}
+            </div>
+          )}
+          {notice && <p className="notice" role="status">{notice}</p>}
+
           <h2 className="section-heading">To do <span className="count">{todo.length}</span></h2>
           {todo.length ? (
             <ul className="task-list">
-              {todo.map((t) => <TaskCard key={t.task_id} task={t} detail={taskDetail(t)} onToggle={toggleTask} />)}
+              {todo.map((t) => <TaskCard key={t.task_id} task={t} detail={taskDetail(t)} onToggle={toggleTask} onOpen={setOpenTask} />)}
             </ul>
           ) : (
-            <p className="empty-state">Nothing to do in this group.</p>
+            <p className="empty-state">{labelFilter ? 'No open tasks with this label.' : 'Nothing to do in this group.'}</p>
           )}
           <button type="button" className="btn-link add-task-link" onClick={() => openAddTask(groupId)}>
             <Plus size={14} /> Add Task
@@ -117,7 +173,7 @@ function GroupPage({ groupId }) {
             <>
               <h2 className="section-heading">Completed <span className="count">{done.length}</span></h2>
               <ul className="task-list">
-                {done.map((t) => <TaskCard key={t.task_id} task={t} detail={taskDetail(t)} onToggle={toggleTask} />)}
+                {done.map((t) => <TaskCard key={t.task_id} task={t} detail={taskDetail(t)} onToggle={toggleTask} onOpen={setOpenTask} />)}
               </ul>
             </>
           )}
@@ -141,6 +197,46 @@ function GroupPage({ groupId }) {
             ))}
           </ul>
 
+          <h2 className="section-heading panel-heading">
+            <span>Labels <span className="count">{labels.length}</span></span>
+            <button type="button" className="btn-icon btn-icon-sm" onClick={() => setLabelDialog({ label: null })} aria-label="New label" title="New label">
+              <Plus size={14} />
+            </button>
+          </h2>
+          {labels.length ? (
+            <div className="label-list">
+              {labels.map((l) => <LabelPill key={l.label_id} label={l} onClick={() => setLabelDialog({ label: l })} />)}
+            </div>
+          ) : (
+            <p className="hint">Labels sort this group's tasks, like "Chores" or "Bills".</p>
+          )}
+
+          {recurring.length > 0 && (
+            <>
+              <h2 className="section-heading">Recurring <span className="count">{recurring.length}</span></h2>
+              <ul className="people-list">
+                {recurring.map((t) => {
+                  const { now, next } = turns(t.cycle);
+                  return (
+                    <li key={t.task_id}>
+                      <button type="button" className="person-row recurring-row" onClick={() => setOpenTask(t)}>
+                        <Repeat size={14} className="muted" aria-hidden="true" />
+                        <div className="person-text">
+                          <div className="truncate">{t.name}</div>
+                          <div className="person-sub">
+                            {FREQUENCIES[t.cycle.frequency]}
+                            {now && ` · ${now} now`}
+                            {next && next !== now && `, ${next} next`}
+                          </div>
+                        </div>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+
           {invites.length > 0 && (
             <>
               <h2 className="section-heading">Pending invites <span className="count">{invites.length}</span></h2>
@@ -160,6 +256,28 @@ function GroupPage({ groupId }) {
         </aside>
       </div>
 
+      {labelDialog && (
+        <LabelDialog
+          groupId={groupId}
+          label={labelDialog.label}
+          existing={labels}
+          onClose={() => setLabelDialog(null)}
+          onSaved={() => {
+            if (labelDialog.label && labelFilter === labelDialog.label.label_id) setLabelFilter(null);
+            setLabelDialog(null);
+            load();
+          }}
+        />
+      )}
+      {openTask && (
+        <TaskSettingsModal
+          task={openTask}
+          members={members}
+          labels={labels}
+          onClose={() => setOpenTask(null)}
+          onSaved={() => { setOpenTask(null); load(); }}
+        />
+      )}
       {dialog === 'invite' && (
         <InviteMemberDialog
           group={group}
