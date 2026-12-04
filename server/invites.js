@@ -1,6 +1,5 @@
 import express from 'express';
 import pool from './db.js';
-import { use } from 'react';
 
 const router = express.Router();
 
