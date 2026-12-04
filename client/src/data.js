@@ -53,10 +53,6 @@ export async function listGroupMembers(groupId) {
 }
 
 // POST /api/tasks  { name, description, groupId, dueDate, assignees, labelIds, repeat }  -> { task_id }
-// One transaction: Task row, one User_Task row per assignee, one Task_Label row per label.
-// repeat is null or { frequency, rotation: [user_id, ...] }. When set, the server also makes the
-// Cycle, its User_Cycle rows (user_position = index in rotation) and the Task_Cycle row, and
-// assigns the task to rotation[0] instead of `assignees`.
 export async function createTask(fields) {
   return api('/tasks', { method: 'POST', body: fields });
 }
