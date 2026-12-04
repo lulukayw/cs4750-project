@@ -8,6 +8,7 @@ import groupsRouter from './groups.js'
 import usersRouter from './users.js';
 import invitesRouter from './invites.js';
 import labelsRouter from './labels.js';
+import tasksRouter from './tasks.js';
 
 const app = express();
 app.use(express.json());
