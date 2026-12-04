@@ -6,6 +6,7 @@ import authRouter from './auth.js';
 import usersRouter from './users.js';
 import invitesRouter from './invites.js';
 import labelsRouter from './labels.js';
+import tasksRouter from './tasks.js';
 
 const app = express();
 app.use(express.json());
@@ -14,6 +15,8 @@ app.use('/api/auth', authRouter);
 app.use('/api/users', usersRouter);
 app.use('/api/invites', invitesRouter);
 app.use('/api/labels', labelsRouter);
+app.use('/api/labels', tasksRouter);
+
 
 // DB connectivity check: returns the database name and its tables
 app.get('/api/health', async (req, res) => {
