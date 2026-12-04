@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Plus, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { normalizePhone } from '../phones.js';
 
-// Same patterns as the CHECK constraints in sql/schema.sql
+// Same pattern as the CHECK constraint in sql/schema.sql
 const EMAIL_RE = /^[^@ ]+@[^@ ]+[.][^@ ]+$/;
-const PHONE_RE = /^[+]?[0-9 ().-]{7,20}$/;
 
 function validate(f) {
   const errors = {};
@@ -15,7 +15,7 @@ function validate(f) {
   if (f.password.length < 8) errors.password = 'At least 8 characters';
   if (f.confirm !== f.password) errors.confirm = "Passwords don't match";
   f.phones.forEach((p, i) => {
-    if (p.trim() && !PHONE_RE.test(p.trim())) errors[`phone${i}`] = 'Invalid phone number';
+    if (p.trim() && !normalizePhone(p)) errors[`phone${i}`] = 'Enter a 10-digit phone number';
   });
   return errors;
 }
@@ -70,7 +70,8 @@ export default function Signup() {
         lastName: fields.lastName.trim(),
         email: fields.email.trim(),
         password: fields.password,
-        phones: fields.phones.map((p) => p.trim()).filter(Boolean),
+        // Stored as bare digits; the Set drops the same number typed twice
+        phones: [...new Set(fields.phones.filter((p) => p.trim()).map(normalizePhone))],
       });
       navigate('/', { replace: true });
     } catch (err) {

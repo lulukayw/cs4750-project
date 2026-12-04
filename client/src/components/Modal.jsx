@@ -29,7 +29,7 @@ export default function Modal({ title, label, onClose, children, footer, width =
 }
 
 // "Are you sure?" popup for destructive actions
-export function ConfirmDialog({ title, message, confirmLabel, onConfirm, onClose, busy }) {
+export function ConfirmDialog({ title, message, confirmLabel, onConfirm, onClose, busy, error }) {
   return (
     <Modal
       title={title}
@@ -45,6 +45,7 @@ export function ConfirmDialog({ title, message, confirmLabel, onConfirm, onClose
       }
     >
       <p className="modal-text">{message}</p>
+      {error && <p className="form-error" role="alert">{error}</p>}
     </Modal>
   );
 }
