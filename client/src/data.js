@@ -53,11 +53,6 @@ export async function listMyTasks(user) {
   return (await api(`/tasks?userId=${user.user_id}`)).tasks;
 }
 
-// GET /api/groups/:id/members  -> users in the group (for the assignee picker)
-export async function listGroupMembers(groupId) {
-  return (await api(`/groups/${groupId}/members`)).members;
-}
-
 // POST /api/tasks  { name, description, groupId, dueDate, assignees, labelIds, repeat }  -> { task_id }
 export async function createTask(fields) {
   return api('/tasks', { method: 'POST', body: fields });
