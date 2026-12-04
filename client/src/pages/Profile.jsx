@@ -2,22 +2,34 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import * as data from '../data.js';
+import { formatPhone, normalizePhone } from '../phones.js';
 import Avatar from '../components/Avatar.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
 
-// Same patterns as the CHECK constraints in sql/schema.sql
+// Same pattern as the CHECK constraint in sql/schema.sql
 const EMAIL_RE = /^[^@ ]+@[^@ ]+[.][^@ ]+$/;
-const PHONE_RE = /^[+]?[0-9 ().-]{7,20}$/;
 
 export default function Profile() {
   const { user, logout } = useAuth();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   async function deleteAccount() {
     setDeleting(true);
-    await data.deleteAccount(user);
-    logout();
+    setDeleteError('');
+    try {
+      await data.deleteAccount(user);
+      logout();
+    } catch (err) {
+      setDeleteError(err.message);
+      setDeleting(false);
+    }
+  }
+
+  function closeDeleteDialog() {
+    setConfirmDelete(false);
+    setDeleteError('');
   }
 
   return (
@@ -52,8 +64,9 @@ export default function Profile() {
           message="This permanently deletes your account and removes you from all of your groups and tasks. This can't be undone."
           confirmLabel="Delete account"
           busy={deleting}
+          error={deleteError}
           onConfirm={deleteAccount}
-          onClose={() => setConfirmDelete(false)}
+          onClose={closeDeleteDialog}
         />
       )}
     </>
@@ -143,8 +156,8 @@ function PhonesSection() {
 
   async function add(e) {
     e.preventDefault();
-    const phone = newPhone.trim();
-    if (!PHONE_RE.test(phone)) return setError('Enter a valid phone number');
+    const phone = normalizePhone(newPhone);
+    if (!phone) return setError('Enter a 10-digit phone number');
     try {
       await data.addPhone(user, phone);
       setPhones([...phones, phone]);
@@ -172,8 +185,8 @@ function PhonesSection() {
         <ul className="phone-list">
           {phones.map((p) => (
             <li key={p}>
-              <span>{p}</span>
-              <button type="button" className="btn-icon" onClick={() => remove(p)} aria-label={`Remove ${p}`}>
+              <span>{formatPhone(p)}</span>
+              <button type="button" className="btn-icon" onClick={() => remove(p)} aria-label={`Remove ${formatPhone(p)}`}>
                 <X size={16} />
               </button>
             </li>
