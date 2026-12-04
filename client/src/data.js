@@ -74,9 +74,9 @@ export async function acceptInvite(inviteId, user) {
   return api(`/invites/${inviteId}/accept`, { method: 'POST', body: { userId: user.user_id } });
 }
 
-// POST /api/invites/:id/cancel  (used both to decline an invite and to cancel one you sent)
-export async function cancelInvite(inviteId) {
-  return api(`/invites/${inviteId}/cancel`, { method: 'POST' });
+// POST /api/invites/:id/cancel  { user_id }  (used both to decline an invite and to cancel one you sent)
+export async function cancelInvite(inviteId, user) {
+  return api(`/invites/${inviteId}/cancel`, { method: 'POST', body: { user_id: user.user_id } });
 }
 
 // ---------- Profile ----------
