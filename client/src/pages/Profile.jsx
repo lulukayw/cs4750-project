@@ -2,13 +2,12 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import * as data from '../data.js';
-import { formatPhone } from '../phones.js';
+import { formatPhone, normalizePhone } from '../phones.js';
 import Avatar from '../components/Avatar.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
 
-// Same patterns as the CHECK constraints in sql/schema.sql
+// Same pattern as the CHECK constraint in sql/schema.sql
 const EMAIL_RE = /^[^@ ]+@[^@ ]+[.][^@ ]+$/;
-const PHONE_RE = /^[+]?[0-9 ().-]{7,20}$/;
 
 export default function Profile() {
   const { user, logout } = useAuth();
@@ -157,8 +156,8 @@ function PhonesSection() {
 
   async function add(e) {
     e.preventDefault();
-    const phone = newPhone.trim();
-    if (!PHONE_RE.test(phone)) return setError('Enter a valid phone number');
+    const phone = normalizePhone(newPhone);
+    if (!phone) return setError('Enter a 10-digit phone number');
     try {
       await data.addPhone(user, phone);
       setPhones([...phones, phone]);
