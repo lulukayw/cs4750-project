@@ -202,12 +202,20 @@ function GroupPage({ groupId }) {
 
 function ConfirmAction({ action, onDone, ...props }) {
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   async function onConfirm() {
     setBusy(true);
-    await action();
+    setError('');
+    try {
+      await action();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+      return;
+    }
     onDone();
   }
-  return <ConfirmDialog {...props} busy={busy} onConfirm={onConfirm} />;
+  return <ConfirmDialog {...props} busy={busy} error={error} onConfirm={onConfirm} />;
 }
 
 function InviteMemberDialog({ group, members, invites, onClose, onInvited }) {

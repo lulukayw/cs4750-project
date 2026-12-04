@@ -13,11 +13,23 @@ export default function Profile() {
   const { user, logout } = useAuth();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   async function deleteAccount() {
     setDeleting(true);
-    await data.deleteAccount(user);
-    logout();
+    setDeleteError('');
+    try {
+      await data.deleteAccount(user);
+      logout();
+    } catch (err) {
+      setDeleteError(err.message);
+      setDeleting(false);
+    }
+  }
+
+  function closeDeleteDialog() {
+    setConfirmDelete(false);
+    setDeleteError('');
   }
 
   return (
@@ -52,8 +64,9 @@ export default function Profile() {
           message="This permanently deletes your account and removes you from all of your groups and tasks. This can't be undone."
           confirmLabel="Delete account"
           busy={deleting}
+          error={deleteError}
           onConfirm={deleteAccount}
-          onClose={() => setConfirmDelete(false)}
+          onClose={closeDeleteDialog}
         />
       )}
     </>
