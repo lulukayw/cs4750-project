@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import * as data from '../data.js';
+import { formatPhone } from '../phones.js';
 import Avatar from '../components/Avatar.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
 
@@ -185,8 +186,8 @@ function PhonesSection() {
         <ul className="phone-list">
           {phones.map((p) => (
             <li key={p}>
-              <span>{p}</span>
-              <button type="button" className="btn-icon" onClick={() => remove(p)} aria-label={`Remove ${p}`}>
+              <span>{formatPhone(p)}</span>
+              <button type="button" className="btn-icon" onClick={() => remove(p)} aria-label={`Remove ${formatPhone(p)}`}>
                 <X size={16} />
               </button>
             </li>
