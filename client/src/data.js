@@ -53,9 +53,77 @@ export async function listMyTasks(user) {
   return (await api(`/tasks?userId=${user.user_id}`)).tasks;
 }
 
-// POST /api/tasks  { name, description, groupId, dueDate, assignees }  (Task row + one User_Task row per assignee)
+// GET /api/groups/:id/members  -> users in the group (for the assignee picker)
+export async function listGroupMembers(groupId) {
+  return (await api(`/groups/${groupId}/members`)).members;
+}
+
+// POST /api/tasks  { name, description, groupId, dueDate, assignees, labelIds, repeat }  -> { task_id }
 export async function createTask(fields) {
   return api('/tasks', { method: 'POST', body: fields });
+}
+
+// Every task object from GET /api/tasks and GET /api/groups/:id is expected to carry:
+//   labels: [{ label_id, name, color }]                         (Task_Label join Label)
+//   cycle:  null | { cycle_id, frequency, current_position,     (Task_Cycle join Cycle)
+//                    rotation: [user_id, ...] }                 (User_Cycle ordered by user_position)
+
+// Check a task off. A recurring task is never marked complete: it rotates to the next person instead.
+export async function completeTask(task) {
+  if (task.cycle && !task.is_complete) return advanceRecurringTask(task.task_id);
+  return setTaskComplete(task.task_id, !task.is_complete);
+}
+
+// ---------- Labels ----------
+
+// GET /api/groups/:id/labels  -> { labels: [{ label_id, name, color, group_id }] }
+export async function listGroupLabels(groupId) {
+  return (await api(`/groups/${groupId}/labels`)).labels;
+}
+
+// POST /api/groups/:id/labels  { name, color }  -> { label }   (409 if the group already has that name)
+export async function createLabel(groupId, { name, color }) {
+  return (await api(`/groups/${groupId}/labels`, { method: 'POST', body: { name, color } })).label;
+}
+
+// PATCH /api/labels/:id  { name, color }  -> { label }   (409 on a duplicate name)
+export async function updateLabel(labelId, { name, color }) {
+  return (await api(`/labels/${labelId}`, { method: 'PATCH', body: { name, color } })).label;
+}
+
+// DELETE /api/labels/:id   (Task_Label rows go with it via ON DELETE CASCADE)
+export async function deleteLabel(labelId) {
+  return api(`/labels/${labelId}`, { method: 'DELETE' });
+}
+
+// PUT /api/tasks/:id/labels  { labelIds }   Replaces the task's labels with exactly this set.
+// Every label must belong to the task's group (400 otherwise).
+export async function setTaskLabels(taskId, labelIds) {
+  return api(`/tasks/${taskId}/labels`, { method: 'PUT', body: { labelIds } });
+}
+
+// ---------- Recurring tasks (cycles) ----------
+
+// PUT /api/tasks/:id/cycle  { frequency, rotation: [user_id, ...] }
+// Makes the task recurring, or changes how it recurs. Rebuilds the cycle's User_Cycle rows from
+// `rotation`, keeps current_position in range, and reassigns User_Task to whoever is up now.
+// Every user in rotation must be a member of the task's group.
+export async function setTaskRepeat(taskId, { frequency, rotation }) {
+  return api(`/tasks/${taskId}/cycle`, { method: 'PUT', body: { frequency, rotation } });
+}
+
+// DELETE /api/tasks/:id/cycle   Stops the task repeating. Removes its Task_Cycle row (and the Cycle,
+// if no other task uses it). Whoever is assigned now stays assigned.
+export async function stopTaskRepeat(taskId) {
+  return api(`/tasks/${taskId}/cycle`, { method: 'DELETE' });
+}
+
+// POST /api/tasks/:id/cycle/advance  -> { task }
+// "Done" for a recurring task: current_position moves to the next slot (wrapping to 0), User_Task
+// moves to that person, due_date moves forward one period (daily +1 day, weekly +7, biweekly +14,
+// monthly +1 month), and is_complete stays FALSE.
+export async function advanceRecurringTask(taskId) {
+  return api(`/tasks/${taskId}/cycle/advance`, { method: 'POST' });
 }
 
 // ---------- Invites ----------
@@ -75,9 +143,9 @@ export async function acceptInvite(inviteId, user) {
   return api(`/invites/${inviteId}/accept`, { method: 'POST', body: { userId: user.user_id } });
 }
 
-// POST /api/invites/:id/cancel  (used both to decline an invite and to cancel one you sent)
-export async function cancelInvite(inviteId) {
-  return api(`/invites/${inviteId}/cancel`, { method: 'POST' });
+// POST /api/invites/:id/cancel  { user_id }  (used both to decline an invite and to cancel one you sent)
+export async function cancelInvite(inviteId, user) {
+  return api(`/invites/${inviteId}/cancel`, { method: 'POST', body: { user_id: user.user_id } });
 }
 
 // ---------- Profile ----------
