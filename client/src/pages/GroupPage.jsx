@@ -309,7 +309,7 @@ function GroupPage({ groupId }) {
           title="Delete group?"
           message={`This permanently deletes ${group.name} and all ${tasks.length} of its tasks for every member. This can't be undone.`}
           confirmLabel="Delete group"
-          action={() => data.deleteGroup(groupId)}
+          action={() => data.deleteGroup(groupId, user)}
           onDone={afterLeavingGroup}
           onClose={() => setDialog(null)}
         />
