@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pool from './db.js';
 import authRouter from './auth.js';
+import requireAuth from './requireAuth.js';
 import groupsRouter from './groups.js'
 import usersRouter from './users.js';
 import invitesRouter from './invites.js';
@@ -12,10 +13,6 @@ const app = express();
 app.use(express.json());
 
 app.use('/api/auth', authRouter);
-app.use('/api/groups', groupsRouter);
-app.use('/api/users', usersRouter);
-app.use('/api/invites', invitesRouter);
-app.use('/api/labels', labelsRouter);
 
 // DB connectivity check: returns the database name and its tables
 app.get('/api/health', async (req, res) => {
@@ -30,6 +27,12 @@ app.get('/api/health', async (req, res) => {
     res.status(500).json({ ok: false, error: err.code || err.message });
   }
 });
+
+app.use('/api', requireAuth);
+app.use('/api/groups', groupsRouter);
+app.use('/api/users', usersRouter);
+app.use('/api/invites', invitesRouter);
+app.use('/api/labels', labelsRouter);
 
 // Unknown API routes get a JSON 404 instead of the React page
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));

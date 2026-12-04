@@ -3,13 +3,12 @@ import pool from './db.js';
 
 const router = express.Router();
 
-// GET /api/invites?email=  -> pending invites for this email, with group name and inviter name
+// GET /api/invites  -> pending invites for the authenticated user's email, with group name and inviter name
 router.get('/', async (req, res) => {
-    const email = (req.query.email ?? '').trim().toLowerCase();
-
-    if (!email) return res.status(400).json({ error: 'Email is required' });
-
     try {
+        const [users] = await pool.execute('SELECT email FROM `User` WHERE user_id = ?', [req.userId]);
+        if (users.length === 0) return res.status(404).json({ error: 'User not found' });
+        const email = users[0].email;
         const [rows] = await pool.execute(
             'SELECT * FROM (Invite JOIN `Group` ON Invite.group_id=`Group`.group_id) LEFT JOIN `User` ON Invite.invited_by=`User`.user_id WHERE invitee = ? AND has_accepted=FALSE AND is_cancelled=FALSE ORDER BY Invite.invited_at DESC',
             [email]
@@ -31,13 +30,12 @@ router.get('/', async (req, res) => {
     }
 });
 
-// POST /api/invites/:id/accept  { userId }  (marks accepted + adds User_Group row)
+// POST /api/invites/:id/accept  (marks accepted + adds User_Group row)
 router.post('/:id/accept', async (req, res) => {
     const id = Number(req.params.id);
-    const userId = Number(req.body.userId);
+    const userId = req.userId;
 
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid invite id' });
-    if (!Number.isInteger(userId) || userId < 1) return res.status(400).json({ error: 'Invalid user id' });
 
     const conn = await pool.getConnection();
     try {
@@ -55,7 +53,7 @@ router.post('/:id/accept', async (req, res) => {
 
         if (rows[0].user_id !== userId) {
             await conn.rollback();
-            return res.status(400).json({ error: 'Id mismatch' });
+            return res.status(403).json({ error: 'Not authorized' });
         }
 
         const [result1] = await conn.execute(
@@ -79,19 +77,19 @@ router.post('/:id/accept', async (req, res) => {
     } catch (err) {
         await conn.rollback();
         if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'User already in group' });
+        console.error(err);
         res.status(500).json({ error: 'Could not accept invite' });
     } finally {
         conn.release();
     }
 });
 
-// POST /api/invites/:id/cancel { userId }  (used both to decline an invite and to cancel one you sent)
+// POST /api/invites/:id/cancel  (used both to decline an invite and to cancel one you sent)
 router.post('/:id/cancel', async (req, res) => {
     const id = Number(req.params.id);
-    const user_id = Number(req.body.user_id);
+    const user_id = req.userId;
 
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid invite id' });
-    if (!Number.isInteger(user_id) || user_id < 1) return res.status(400).json({ error: 'Invalid user id' });
 
     try {
         const [rows] = await pool.execute(
