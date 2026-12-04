@@ -15,7 +15,7 @@ app.use('/api/auth', authRouter);
 app.use('/api/users', usersRouter);
 app.use('/api/invites', invitesRouter);
 app.use('/api/labels', labelsRouter);
-app.use('/api/labels', tasksRouter);
+app.use('/api/tasks', tasksRouter);
 
 
 // DB connectivity check: returns the database name and its tables
