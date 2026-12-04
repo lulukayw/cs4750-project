@@ -15,7 +15,7 @@ export default function InvitesModal({ invites, onClose, onChanged }) {
     setError('');
     try {
       if (accept) await data.acceptInvite(invite.invite_id, user);
-      else await data.cancelInvite(invite.invite_id);
+      else await data.cancelInvite(invite.invite_id, user);
       await onChanged(accept ? invite.group_id : null);
     } catch (err) {
       setError(err.message);

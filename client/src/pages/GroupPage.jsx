@@ -68,7 +68,7 @@ function GroupPage({ groupId }) {
   }
 
   async function cancelInvite(inviteId) {
-    await data.cancelInvite(inviteId);
+    await data.cancelInvite(inviteId, user);
     load();
   }
 

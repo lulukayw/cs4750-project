@@ -4,12 +4,14 @@ import { fileURLToPath } from 'node:url';
 import pool from './db.js';
 import authRouter from './auth.js';
 import usersRouter from './users.js';
+import invitesRouter from './invites.js';
 
 const app = express();
 app.use(express.json());
 
 app.use('/api/auth', authRouter);
 app.use('/api/users', usersRouter);
+app.use('/api/invites', invitesRouter);
 
 // DB connectivity check: returns the database name and its tables
 app.get('/api/health', async (req, res) => {
