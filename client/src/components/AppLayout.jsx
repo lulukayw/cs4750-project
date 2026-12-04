@@ -23,12 +23,12 @@ export default function AppLayout() {
   const navClass = ({ isActive }) => `nav-item${isActive ? ' active' : ''}`;
 
   const refreshGroups = useCallback(
-    () => data.listMyGroups(user).then(setGroups).catch(() => setGroups([])),
-    [user]
+    () => data.listMyGroups().then(setGroups).catch(() => setGroups([])),
+    []
   );
   const refreshInvites = useCallback(
-    () => data.listMyInvites(user).then(setInvites).catch(() => setInvites([])),
-    [user]
+    () => data.listMyInvites().then(setInvites).catch(() => setInvites([])),
+    []
   );
 
   useEffect(() => {

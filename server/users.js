@@ -9,6 +9,12 @@ const PHONE_RE = /^[+]?[0-9 ().-]{7,20}$/;
 
 const BCRYPT_ROUNDS = 10;
 
+// Users may only touch their own account
+router.param('id', (req, res, next, id) => {
+    if (Number(id) !== req.userId) return res.status(403).json({ error: 'Forbidden' });
+    next();
+});
+
 // GET /api/users/:id/phones
 router.get('/:id/phones', async (req, res) => {
     const id = Number(req.params.id);
@@ -140,7 +146,7 @@ router.put('/:id/password', async (req, res) => {
         const dbHash = rows[0].password_hash;
 
         if (!dbHash || !(await bcrypt.compare(currentPassword, dbHash))) {
-            return res.status(401).json({ error: 'Incorrect password' });
+            return res.status(403).json({ error: 'Incorrect password' });
         }
 
         const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);

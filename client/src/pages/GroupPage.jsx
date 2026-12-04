@@ -104,7 +104,7 @@ function GroupPage({ groupId }) {
   }
 
   async function cancelInvite(inviteId) {
-    await data.cancelInvite(inviteId, user);
+    await data.cancelInvite(inviteId);
     load();
   }
 
@@ -309,7 +309,7 @@ function GroupPage({ groupId }) {
           title="Delete group?"
           message={`This permanently deletes ${group.name} and all ${tasks.length} of its tasks for every member. This can't be undone.`}
           confirmLabel="Delete group"
-          action={() => data.deleteGroup(groupId, user)}
+          action={() => data.deleteGroup(groupId)}
           onDone={afterLeavingGroup}
           onClose={() => setDialog(null)}
         />
@@ -337,7 +337,6 @@ function ConfirmAction({ action, onDone, ...props }) {
 }
 
 function InviteMemberDialog({ group, members, invites, onClose, onInvited }) {
-  const { user } = useAuth();
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -350,7 +349,7 @@ function InviteMemberDialog({ group, members, invites, onClose, onInvited }) {
     if (invites.some((i) => i.invitee.toLowerCase() === invitee)) return setError('That email already has a pending invite');
     setBusy(true);
     try {
-      await data.inviteToGroup(group.group_id, invitee, user);
+      await data.inviteToGroup(group.group_id, invitee);
       onInvited();
     } catch (err) {
       setError(err.message);

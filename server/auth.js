@@ -1,8 +1,12 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 import pool from './db.js';
 
 const router = express.Router();
+
+const TOKEN_TTL = '7d';
+const signToken = (userId) => jwt.sign({ user_id: userId }, process.env.JWT_SECRET, { expiresIn: TOKEN_TTL });
 
 const BCRYPT_ROUNDS = 10; // matches the $2b$10$ hashes in seed.sql
 
@@ -38,7 +42,10 @@ router.post('/signup', async (req, res) => {
     }
     await conn.commit();
 
-    res.status(201).json({ user: { user_id: userId, email, first_name: firstName, last_name: lastName } });
+    res.status(201).json({
+      user: { user_id: userId, email, first_name: firstName, last_name: lastName },
+      token: signToken(userId),
+    });
   } catch (err) {
     await conn.rollback();
     if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'An account with that email already exists' });
@@ -67,7 +74,10 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ error: 'Incorrect email or password' });
     }
 
-    res.json({ user: { user_id: user.user_id, email, first_name: user.first_name, last_name: user.last_name } });
+    res.json({
+      user: { user_id: user.user_id, email, first_name: user.first_name, last_name: user.last_name },
+      token: signToken(user.user_id),
+    });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Could not log in' });
