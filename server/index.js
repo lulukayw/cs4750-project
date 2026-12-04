@@ -3,11 +3,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pool from './db.js';
 import authRouter from './auth.js';
+import groupsRouter from './groups.js'
 
 const app = express();
 app.use(express.json());
 
 app.use('/api/auth', authRouter);
+app.use('/api/groups', groupsRouter);
 
 // DB connectivity check: returns the database name and its tables
 app.get('/api/health', async (req, res) => {

@@ -25,9 +25,9 @@ export async function renameGroup(groupId, name) {
   return api(`/groups/${groupId}`, { method: 'PATCH', body: { name } });
 }
 
-// DELETE /api/groups/:id
-export async function deleteGroup(groupId) {
-  return api(`/groups/${groupId}`, { method: 'DELETE' });
+// DELETE /api/groups/:id?userId=  (only the group's creator may delete it)
+export async function deleteGroup(groupId, user) {
+  return api(`/groups/${groupId}?userId=${user.user_id}`, { method: 'DELETE' });
 }
 
 // DELETE /api/groups/:id/members/:userId  (leave group)
@@ -35,21 +35,22 @@ export async function leaveGroup(groupId, user) {
   return api(`/groups/${groupId}/members/${user.user_id}`, { method: 'DELETE' });
 }
 
+
+// GET /api/groups/:id/members  -> users in the group (for the assignee picker)
+export async function listGroupMembers(groupId) {
+  return (await api(`/groups/${groupId}/members`)).members;
+}
+
+// ---------- Tasks ----------
+
 // PATCH /api/tasks/:id  { is_complete }
 export async function setTaskComplete(taskId, isComplete) {
   return api(`/tasks/${taskId}`, { method: 'PATCH', body: { is_complete: isComplete } });
 }
 
-// ---------- Tasks ----------
-
 // GET /api/tasks?userId=  -> every task in the user's groups, with group_name and assignees (user ids)
 export async function listMyTasks(user) {
   return (await api(`/tasks?userId=${user.user_id}`)).tasks;
-}
-
-// GET /api/groups/:id/members  -> users in the group (for the assignee picker)
-export async function listGroupMembers(groupId) {
-  return (await api(`/groups/${groupId}/members`)).members;
 }
 
 // POST /api/tasks  { name, description, groupId, dueDate, assignees }  (Task row + one User_Task row per assignee)
