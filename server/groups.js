@@ -3,11 +3,13 @@ import pool from './db.js'
 
 const router = express.Router()
 
+const isMember = async (conn, groupId, userId) => {
+    const [rows] = await conn.execute('SELECT 1 FROM User_Group WHERE group_id = ? AND user_id = ?;', [groupId, userId]);
+    return rows.length > 0;
+}
+
 router.get('/', async (req, res) => {
-    const { userId } = req.query;
-    if (!userId) {
-        return res.status(404).json({ error: 'No userId supplied in query parameters, add ?userId=<id>' })
-    }
+    const userId = req.userId;
     const conn = await pool.getConnection();
     try {
         const [result] = await conn.execute('SELECT `Group`.name, `Group`.group_id FROM User_Group JOIN `Group` ON User_Group.group_id = `Group`.group_id WHERE User_Group.user_id = ?;', [userId]);
@@ -21,8 +23,6 @@ router.get('/', async (req, res) => {
         }
         console.error(err);
         return res.status(500).json({ error: 'Internal server error' });
-    } finally {
-        await conn.release()
     }
 })
 
@@ -33,6 +33,9 @@ router.get('/:groupId', async (req, res) => {
     }
     const conn = await pool.getConnection();
     try {
+        if (!(await isMember(conn, groupId, req.userId))) {
+            return res.status(403).json({error: 'Forbidden'});
+        }
         const body = {};
         const [group] = await conn.execute('SELECT * FROM `Group` WHERE `Group`.group_id = ?;', [groupId]);
         if (group.length != 1) {
@@ -69,9 +72,10 @@ router.get('/:groupId', async (req, res) => {
 })
 
 router.post('/', async (req, res) => {
-    const { name, createdBy } = req.body;
-    if (!name || !createdBy) {
-        return res.status(400).json({ error: 'Invalid parameters' });
+    const {name} = req.body;
+    const createdBy = req.userId;
+    if (!name) {
+        return res.status(400).json({error: 'Invalid parameters'});
     }
     const conn = await pool.getConnection();
 
@@ -99,6 +103,10 @@ router.patch('/:groupId', async (req, res) => {
     const conn = await pool.getConnection();
     try {
         await conn.beginTransaction();
+        if (!(await isMember(conn, groupId, req.userId))) {
+            await conn.rollback();
+            return res.status(403).json({error: 'Forbidden'});
+        }
         const [result] = await conn.execute('UPDATE `Group` SET name=? WHERE `Group`.group_id = ?;', [name, groupId]);
         if (result.affectedRows == 0) {
             await conn.rollback();
@@ -117,9 +125,9 @@ router.patch('/:groupId', async (req, res) => {
 
 router.delete('/:groupId', async (req, res) => {
     const { groupId } = req.params;
-    const { userId } = req.query;
-    if (!groupId || !userId) {
-        return res.status(404).json({ error: 'No groupId included in params' });
+    const userId = req.userId;
+    if (!groupId) {
+        return res.status(404).json({error: 'No groupId included in params'});
     }
     const conn = await pool.getConnection();
     try {
@@ -127,7 +135,7 @@ router.delete('/:groupId', async (req, res) => {
         const [createdBy] = await conn.execute('SELECT created_by FROM `Group` WHERE `Group`.group_id = ?;', [groupId]);
         if (createdBy.length != 1 || createdBy[0].created_by !== Number(userId)) {
             await conn.rollback();
-            return res.status(401).json({ error: 'Unauthorized' });
+            return res.status(403).json({error: 'Forbidden'});
         }
         const [result] = await conn.execute('DELETE FROM `Group` WHERE group_id = ?;', [groupId]);
         if (result.affectedRows == 0) {
@@ -146,7 +154,10 @@ router.delete('/:groupId', async (req, res) => {
 })
 
 router.delete('/:groupId/members/:userId', async (req, res) => {
-    const { groupId, userId } = req.params;
+    const {groupId, userId} = req.params;
+    if (Number(userId) !== Number(req.userId)) {
+        return res.status(403).json({error: 'Forbidden'});
+    }
     const conn = await pool.getConnection();
     try {
         await conn.beginTransaction();
@@ -169,6 +180,36 @@ router.delete('/:groupId/members/:userId', async (req, res) => {
     }
 })
 
+router.post('/:groupId/invites', async (req, res) => {
+    const { groupId } = req.params;
+    const invitee = (req.body.invitee ?? '').trim().toLowerCase();
+    const invitedBy = req.userId;
+    if (!invitee || !groupId) {
+        return res.status(400).json({error: 'Invalid parameters'});
+    }
+    const conn = await pool.getConnection();
+
+    try {
+        await conn.beginTransaction();
+        if (!(await isMember(conn, groupId, invitedBy))) {
+            await conn.rollback();
+            return res.status(403).json({error: 'Forbidden'});
+        }
+        const [result] = await conn.execute('INSERT INTO Invite (invitee, invited_by, group_id) VALUES (?, ?, ?);', [invitee, invitedBy, groupId]);
+        await conn.commit();
+        return res.status(201).json({invite_id: result.insertId});
+    } catch (err) {
+        await conn.rollback();
+        if (err.code === 'ER_CHECK_CONSTRAINT_VIOLATED') {
+            return res.status(400).json({error: 'Enter a valid email address'});
+        }
+        console.log(err);
+        return res.status(500).json({error: 'Internal server error'});
+    } finally {
+        await conn.release();
+    }
+})
+
 // GET /api/groups/:id/labels  -> { labels: [{ label_id, name, color, group_id }] }
 router.get('/:id/labels', async (req, res) => {
     const id = Number(req.params.id);
@@ -176,6 +217,12 @@ router.get('/:id/labels', async (req, res) => {
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid group id' });
 
     try {
+        const [member] = await pool.execute(
+            'SELECT 1 FROM User_Group WHERE group_id = ? AND user_id = ?',
+            [id, req.userId]
+        );
+        if (member.length === 0) return res.status(403).json({ error: 'Forbidden' });
+
         const [rows] = await pool.execute(
             'SELECT label_id, name, color, group_id FROM Label WHERE group_id = ? ORDER BY name',
             [id]
@@ -199,11 +246,11 @@ router.post('/:id/labels', async (req, res) => {
 
     try {
         const [check] = await pool.execute(
-            'SELECT name FROM `Group` WHERE group_id = ?',
-            [id]
+            'SELECT 1 FROM User_Group WHERE group_id = ? AND user_id = ?',
+            [id, req.userId]
         );
 
-        if (check.length === 0) return res.status(404).json({ error: 'No group with this id' });
+        if (check.length === 0) return res.status(403).json({ error: 'Forbidden' });
 
         const [result] = await pool.execute(
             'INSERT INTO Label (name, color, group_id) VALUES (?, ?, ?);',
