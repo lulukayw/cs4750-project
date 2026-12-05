@@ -34,6 +34,7 @@ app.use('/api/groups', groupsRouter);
 app.use('/api/users', usersRouter);
 app.use('/api/invites', invitesRouter);
 app.use('/api/labels', labelsRouter);
+app.use('/api/tasks', tasksRouter);
 
 // Unknown API routes get a JSON 404 instead of the React page
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));

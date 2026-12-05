@@ -265,4 +265,29 @@ router.post('/:id/labels', async (req, res) => {
     }
 });
 
+router.get('/:id/members', async (req, res) => {
+    const userId = req.userId;
+    const groupId = Number(req.params.id);
+    if (!Number.isInteger(groupId) || groupId < 1) {
+        return res.status(400).json({error: 'Invalid group id'})
+    }
+
+    const conn = await pool.getConnection();
+
+    try {
+        if (!isMember(conn, groupId, userId)) {
+            return res.status(403).json({error: 'Forbidden'})
+        }
+
+        const [members] = await conn.execute('SELECT `User`.user_id, `User`.first_name, `User`.last_name, `User`.email FROM User_Group NATURAL JOIN `User` WHERE group_id = ?;', [groupId]);
+
+        return res.status(200).json({members: members})
+    } catch (err) {
+        console.log(err);
+        return res.status(500).json({error: 'Internal server error'})
+    } finally {
+        await conn.release();
+    }
+})
+
 export default router;

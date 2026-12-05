@@ -10,17 +10,40 @@ export async function listMyTasks(user) {
 }
 */
 router.get('/', async (req, res) => {
+    const userId = req.userId;
+    
+    const conn = await pool.getConnection();
 
     try {
-        const [rows] = await pool.execute();
+        const [tasks] = await pool.execute('SELECT task_id, Task.name, description, Task.group_id, due_date, is_complete, `Group`.name AS group_name FROM Task JOIN `Group` ON Task.group_id = `Group`.group_id JOIN User_Group ON `Group`.group_id = User_Group.group_id WHERE user_id = ?;', [userId]);
 
-        const response = rows
-            .map((row) => ({}));
+        // for each task
+        for (let i = 0; i < tasks.length; i++) {
+            // get assignees
+            const [assignees] = await pool.execute('SELECT user_id FROM User_Task WHERE task_id = ?;', [tasks[i].task_id]);
+            // get labels
+            const [lables] = await pool.execute('SELECT label_id, name, color FROM Task_Label NATURAL JOIN Label WHERE task_id = ?;', tasks[i].task_id);
+            // get cycle
+            const [cycle] = await pool.execute('SELECT cycle_id, frequency, current_position FROM Cycle NATURAL JOIN Task_Cycle WHERE task_id = ?;', tasks[i].task_id);
+            // get rotations
+            if (cycle) {
+                const [rotations] = pool.execute('SELECT user_id FROM User_Cycle WHERE cycle_id = ? ORDER BY user_position;', cycle.cycle_id);
+                cycle.rotations = rotations;
+            } else {
+                cycle = null;
+            }
 
-        res.json({ response });
+            tasks[i].assignees = assignees;
+            tasks[i].lables = lables;
+            tasks[i].cycle = cycle;
+        }
+
+        res.json({ tasks });
     } catch (err) {
         console.error(err);
-        res.status(500).json({ error: 'Database error' });
+        res.status(500).json({ error: 'Internal server error' });
+    } finally {
+        conn.release()
     }
 });
 
