@@ -30,17 +30,14 @@ export default function AddTaskModal({ groups, defaultGroupId, onClose, onCreate
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // Load the chosen group's members and labels for the pickers
+  // Load the chosen group's members and labels for the pickers.
+  // Loaded separately so one failing request doesn't hide the other list.
   useEffect(() => {
     if (!groupId) return;
     let current = true;
-    Promise.all([data.listGroupMembers(groupId), data.listGroupLabels(groupId)])
-      .then(([m, l]) => {
-        if (!current) return;
-        setMembers(m);
-        setLabels(l);
-      })
-      .catch((err) => current && setError(err.message));
+    const fail = (err) => current && setError(err.message);
+    data.listGroupMembers(groupId).then((m) => current && setMembers(m)).catch(fail);
+    data.listGroupLabels(groupId).then((l) => current && setLabels(l)).catch(fail);
     return () => { current = false; };
   }, [groupId]);
 
