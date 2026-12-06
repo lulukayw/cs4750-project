@@ -31,27 +31,46 @@ export function TaskSettingsLoader({ task, onClose, onSaved }) {
   return <TaskSettingsModal task={task} members={groupInfo.members} labels={groupInfo.labels} onClose={onClose} onSaved={onSaved} />;
 }
 
-// Change an existing task's labels and whether/how it repeats
+// Change an existing task's name, description, labels and whether/how it repeats.
+// Click the title to rename the task.
 export default function TaskSettingsModal({ task, members, labels, onClose, onSaved }) {
   const { user } = useAuth();
   const startLabels = (task.labels ?? []).map((l) => l.label_id);
   const startRepeat = task.cycle ? { frequency: task.cycle.frequency, rotation: task.cycle.rotation ?? [] } : null;
 
+  const startName = task.name;
+  const startDescription = task.description ?? '';
+
+  const [name, setName] = useState(startName);
+  const [description, setDescription] = useState(startDescription);
   const [labelIds, setLabelIds] = useState(startLabels);
   const [repeat, setRepeat] = useState(startRepeat);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const detailsChanged = name.trim() !== startName || description.trim() !== startDescription.trim();
   const labelsChanged = !sameList([...labelIds].sort(), [...startLabels].sort());
   const repeatChanged = !startRepeat !== !repeat
     || (repeat && (repeat.frequency !== startRepeat.frequency || !sameList(repeat.rotation, startRepeat.rotation)));
 
   async function save() {
+    if (!name.trim()) return setError('Give the task a name');
     const problem = repeatError(repeat, task.due_date);
     if (problem) return setError(problem);
     setBusy(true);
     try {
+      // PUT /api/tasks/:id replaces name, description, due date and assignees together,
+      // so the current due date and assignees are sent back unchanged.
+      // Runs first so it can't overwrite assignees that a repeat change sets.
+      if (detailsChanged) {
+        await data.updateTask(task.task_id, {
+          name: name.trim(),
+          description: description.trim(),
+          dueDate: task.due_date ?? null,
+          assignees: task.assignees ?? [],
+        });
+      }
       if (labelsChanged) await data.setTaskLabels(task.task_id, labelIds);
       if (repeatChanged) {
         if (repeat) await data.setTaskRepeat(task.task_id, repeat);
@@ -98,9 +117,23 @@ export default function TaskSettingsModal({ task, members, labels, onClose, onSa
     );
   }
 
+  const changed = detailsChanged || labelsChanged || repeatChanged;
+
   return (
     <Modal
-      title={task.name}
+      title={
+        <input
+          className="modal-title-input"
+          value={name}
+          onChange={(e) => { setName(e.target.value); setError(''); }}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
+          placeholder="Task name"
+          aria-label="Task name"
+          title="Click to rename"
+          maxLength={255}
+        />
+      }
+      label={name.trim() || task.name}
       onClose={onClose}
       width={560}
       footer={
@@ -109,13 +142,21 @@ export default function TaskSettingsModal({ task, members, labels, onClose, onSa
             Delete
           </button>
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn btn-primary" onClick={save} disabled={busy || (!labelsChanged && !repeatChanged)}>
+          <button type="button" className="btn btn-primary" onClick={save} disabled={busy || !changed}>
             {busy ? 'Saving…' : 'Save'}
           </button>
         </>
       }
     >
       <div className="quick-add">
+        <textarea
+          className="task-desc-input"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="Add a description"
+          aria-label="Description"
+          rows={3}
+        />
         <LabelPicker labels={labels} selected={labelIds} onChange={setLabelIds} />
         <RepeatPicker
           members={members}
