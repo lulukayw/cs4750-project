@@ -23,13 +23,15 @@ router.get('/', async (req, res) => {
         }
         console.error(err);
         return res.status(500).json({ error: 'Internal server error' });
+    } finally {
+        await conn.release();
     }
 })
 
 router.get('/:groupId', async (req, res) => {
     const groupId = req.params.groupId
     if (!groupId) {
-        res.status(404).json({ error: 'No groupId supplied in parameters' });
+        return res.status(404).json({ error: 'No groupId supplied in parameters' });
     }
     const conn = await pool.getConnection();
     try {
@@ -275,7 +277,7 @@ router.get('/:id/members', async (req, res) => {
     const conn = await pool.getConnection();
 
     try {
-        if (!isMember(conn, groupId, userId)) {
+        if (!(await isMember(conn, groupId, userId))) {
             return res.status(403).json({error: 'Forbidden'})
         }
 

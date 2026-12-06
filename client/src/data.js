@@ -53,8 +53,15 @@ export async function listMyTasks(user) {
 }
 
 // POST /api/tasks  { name, description, groupId, dueDate, assignees, labelIds, repeat }  -> { task_id }
+// dueDate is null or local time as "YYYY-MM-DD HH:MM:SS" (see combineDateTime in dates.js)
 export async function createTask(fields) {
   return api('/tasks', { method: 'POST', body: fields });
+}
+
+// DELETE /api/tasks/:id   Deletes the task for the whole group. Any caller in the task's group may
+// delete it (403 otherwise, 404 if it doesn't exist). 
+export async function deleteTask(taskId) {
+  return api(`/tasks/${taskId}`, { method: 'DELETE' });
 }
 
 // Every task object from GET /api/tasks and GET /api/groups/:id is expected to carry:

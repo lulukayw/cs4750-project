@@ -34,8 +34,11 @@ export function toDateInput(d) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-// "2026-12-01" + "09:30" (or "") -> ISO timestamp; no time means end of that day
+// "2026-12-01" + "09:30" (or "") -> "2026-12-01 09:30:00"; no time means end of that day.
+// Sent as local wall-clock time in MySQL's DATETIME format, the same way the seed data stores dates.
+// An ISO string like "2026-12-01T14:30:00.000Z" is rejected by the INSERT ("Incorrect datetime value"),
+// and would be read back shifted by the UTC offset even where it's accepted.
 export function combineDateTime(date, time) {
   if (!date) return null;
-  return new Date(`${date}T${time || '23:59'}`).toISOString();
+  return `${date} ${time || '23:59'}:00`;
 }

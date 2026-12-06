@@ -281,6 +281,10 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
 }
 .day-column { flex: none; width: 260px; }
 .day-heading { margin-bottom: 0.5rem; font-size: 0.85rem; font-weight: 600; }
+.day-heading .count { color: var(--muted); font-weight: 400; }
+.overdue-column .day-heading { color: var(--danger); }
+.week-range { min-width: 7.5rem; font-size: 0.85rem; text-align: center; color: var(--muted); }
+.week-nav .btn-icon:disabled { opacity: 0.35; cursor: default; background: none; }
 
 .task-list { display: flex; flex-direction: column; gap: 0.4rem; margin: 0 0 0.5rem; padding: 0; list-style: none; }
 .task-card {

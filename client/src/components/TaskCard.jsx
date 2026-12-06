@@ -33,7 +33,8 @@ export default function TaskCard({ task, detail, onToggle, onOpen }) {
         onClick={() => onToggle?.(task)}
         aria-label={checkLabel}
       >
-        {task.is_complete && <Check size={11} strokeWidth={3} />}
+        {/* is_complete comes back from MySQL as 0/1, and React renders a bare 0, so test it as a boolean */}
+        {!!task.is_complete && <Check size={11} strokeWidth={3} />}
       </button>
       {onOpen ? (
         <button type="button" className="task-body" onClick={() => onOpen(task)}>{body}</button>

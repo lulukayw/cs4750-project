@@ -5,7 +5,7 @@ const router = express.Router();
 
 const isId = (v) => Number.isInteger(Number(v)) && Number(v) >= 1;
 const FREQUENCIES = ['daily', 'weekly', 'biweekly', 'monthly'];
-const INTERVALS = {daily: 'INTERVAL 1 DAY', weekly: 'INTERVAL 7 DAY', biweekly: 'INTERVAL 14 DAY', monthly: 'INTERVAL 1 MONTH',};
+const INTERVALS = { daily: 'INTERVAL 1 DAY', weekly: 'INTERVAL 7 DAY', biweekly: 'INTERVAL 14 DAY', monthly: 'INTERVAL 1 MONTH', };
 
 // GET /api/tasks?userId=  -> every task in the user's groups, with group_name and assignees (user ids)
 /*
@@ -187,30 +187,27 @@ export async function setTaskComplete(taskId, isComplete) {
 router.patch('/:id', async (req, res) => {
     const userId = req.userId;
     const id = Number(req.params.id);
-    const comp = req.body.isComplete;
+    const complete = req.body.is_complete;
 
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid task id' });
-    if (!comp === 'True' || !comp === 'False') return res.status(400).json({ error: 'isComplete must be either true or false' });
-    const complete = Boolean(comp);
+    if (typeof complete !== 'boolean') return res.status(400).json({ error: 'is_complete must be either true or false' });
 
     try {
-        const [group] = await pool.execute('SELECT group_id FROM Task WHERE task_id = ?', [id]);
+        const [group] = await pool.execute('SELECT group_id FROM Task WHERE task_id = ?;', [id]);
 
-        const groupId = group[0].group_id ?? null;
+        if (group.length === 0) return res.status(400).json({ error: 'Invalid task id' });
 
-        if (!groupId) return res.status(400).json({ error: 'Invalid task id' });
+        const groupId = group[0].group_id;
 
         const [memberRows] = await pool.execute('SELECT user_id FROM User_Group WHERE group_id = ?;', [groupId]);
         const members = new Set(memberRows.map(r => r.user_id));
 
         if (!members.has(userId)) return res.status(403).json({ error: 'You are not a member of this group' });
 
-        const [result] = await pool.execute(
+        await pool.execute(
             'UPDATE Task SET is_complete = ? WHERE task_id = ?;',
             [complete, id]
         );
-
-        if (result.affectedRows === 0) return res.status(500).json({ error: 'Unable to update' });
 
         res.json({ message: 'Update successful' });
     } catch (err) {
@@ -514,5 +511,37 @@ router.post('/:id/cycle/advance', async (req, res) => {
     }
 });
 
+// DELETE /api/tasks/:id   Deletes the task for the whole group. Any caller in the task's group may
+router.delete('/:id', async (req, res) => {
+    const userId = req.userId;
+    const taskId = Number(req.params.id);
+
+    if (!Number.isInteger(taskId) || taskId < 1) return res.status(400).json({ error: 'Invalid task id' });
+
+    const conn = await pool.getConnection();
+    try {
+        const [taskRows] = await conn.execute('SELECT group_id FROM Task WHERE task_id = ?;', [taskId]);
+        if (taskRows.length === 0) return res.status(404).json({ error: 'Task not found' });
+
+        const groupId = taskRows[0].group_id;
+
+        const [memberRows] = await conn.execute('SELECT user_id FROM User_Group WHERE group_id = ?;', [groupId]);
+        const members = new Set(memberRows.map(r => r.user_id));
+        if (!members.has(userId)) return res.status(403).json({ error: 'You are not a member of this group' });
+
+        await conn.beginTransaction();
+
+        await conn.execute('DELETE FROM Task WHERE task_id = ?;', [taskId]);
+
+        await conn.commit();
+        res.json({ message: 'Task deleted' });
+    } catch (err) {
+        await conn.rollback();
+        console.error(err);
+        res.status(500).json({ error: 'Database error' });
+    } finally {
+        conn.release();
+    }
+});
 
 export default router;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import * as data from '../data.js';
 import Modal from './Modal.jsx';
@@ -6,6 +6,30 @@ import { LabelPicker, RepeatPicker } from './TaskOptions.jsx';
 import { repeatError } from '../taskRules.js';
 
 const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+// For pages that list tasks from many groups (Today, Upcoming): loads the task's group members
+// and labels, then shows the settings popup
+export function TaskSettingsLoader({ task, onClose, onSaved }) {
+  const [groupInfo, setGroupInfo] = useState(null); // { members, labels }
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let current = true;
+    Promise.all([data.listGroupMembers(task.group_id), data.listGroupLabels(task.group_id)])
+      .then(([members, labels]) => current && setGroupInfo({ members, labels }))
+      .catch((err) => current && setError(err.message));
+    return () => { current = false; };
+  }, [task.group_id]);
+
+  if (!groupInfo) {
+    return (
+      <Modal title={task.name} onClose={onClose} width={560}>
+        {error ? <p className="form-error" role="alert">{error}</p> : <p className="empty-state">Loading…</p>}
+      </Modal>
+    );
+  }
+  return <TaskSettingsModal task={task} members={groupInfo.members} labels={groupInfo.labels} onClose={onClose} onSaved={onSaved} />;
+}
 
 // Change an existing task's labels and whether/how it repeats
 export default function TaskSettingsModal({ task, members, labels, onClose, onSaved }) {
@@ -17,6 +41,7 @@ export default function TaskSettingsModal({ task, members, labels, onClose, onSa
   const [repeat, setRepeat] = useState(startRepeat);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const labelsChanged = !sameList([...labelIds].sort(), [...startLabels].sort());
   const repeatChanged = !startRepeat !== !repeat
@@ -39,6 +64,40 @@ export default function TaskSettingsModal({ task, members, labels, onClose, onSa
     }
   }
 
+  async function remove() {
+    setBusy(true);
+    try {
+      await data.deleteTask(task.task_id);
+      onSaved();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+
+  if (confirmDelete) {
+    return (
+      <Modal
+        title="Delete task?"
+        onClose={onClose}
+        width={420}
+        footer={
+          <>
+            <button type="button" className="btn" onClick={() => { setConfirmDelete(false); setError(''); }}>Back</button>
+            <button type="button" className="btn btn-danger" onClick={remove} disabled={busy}>
+              {busy ? 'Working…' : 'Delete task'}
+            </button>
+          </>
+        }
+      >
+        <p className="modal-text">
+          "{task.name}" will be deleted for everyone in the group{task.cycle ? ', and it will stop repeating' : ''}. This can't be undone.
+        </p>
+        {error && <span className="field-error">{error}</span>}
+      </Modal>
+    );
+  }
+
   return (
     <Modal
       title={task.name}
@@ -46,6 +105,9 @@ export default function TaskSettingsModal({ task, members, labels, onClose, onSa
       width={560}
       footer={
         <>
+          <button type="button" className="btn btn-danger-outline footer-start" onClick={() => { setConfirmDelete(true); setError(''); }}>
+            Delete
+          </button>
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
           <button type="button" className="btn btn-primary" onClick={save} disabled={busy || (!labelsChanged && !repeatChanged)}>
             {busy ? 'Saving…' : 'Save'}
