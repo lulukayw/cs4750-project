@@ -25,6 +25,7 @@ React (Vite) frontend + Express API + MySQL on Google Cloud SQL.
    DB_NAME=todo-app
    DB_USER=<from Lulu>
    DB_PASS=<from Lulu>
+   JWT_SECRET=ask-eli.jpg
    ```
 
 ## Running

@@ -1,11 +1,9 @@
 import { useState } from 'react';
-import { useAuth } from '../auth/AuthContext.jsx';
 import * as data from '../data.js';
 import Modal from './Modal.jsx';
 
 // New group with you as its creator and first member
 export default function CreateGroupModal({ onClose, onCreated }) {
-  const { user } = useAuth();
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -15,7 +13,7 @@ export default function CreateGroupModal({ onClose, onCreated }) {
     if (!name.trim()) return setError('Give the group a name');
     setBusy(true);
     try {
-      const { group_id } = await data.createGroup(name.trim(), user);
+      const { group_id } = await data.createGroup(name.trim());
       onCreated(group_id);
     } catch (err) {
       setError(err.message);

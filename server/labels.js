@@ -3,6 +3,11 @@ import pool from './db.js';
 
 const router = express.Router();
 
+async function isLabelMember(labelId, userId) {
+    const [rows] = await pool.execute('SELECT 1 FROM Label JOIN User_Group ON User_Group.group_id = Label.group_id WHERE Label.label_id = ? AND User_Group.user_id = ?', [labelId, userId]);
+    return rows.length > 0;
+}
+
 // PATCH /api/labels/:id  { name, color }  -> { label }   (409 on a duplicate name)
 router.patch('/:id', async (req, res) => {
     const id = Number(req.params.id);
@@ -13,6 +18,7 @@ router.patch('/:id', async (req, res) => {
     if (!color || !name || color.length !== 7) return res.status(400).json({ error: 'Invalid color or name' });
 
     try {
+        if (!(await isLabelMember(id, req.userId))) return res.status(403).json({ error: 'Forbidden' });
         const [result] = await pool.execute(
             'UPDATE Label SET name = ?, color = ? WHERE label_id = ?',
             [name, color, id]
@@ -37,6 +43,7 @@ router.delete('/:id', async (req, res) => {
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid label id' });
 
     try {
+        if (!(await isLabelMember(id, req.userId))) return res.status(403).json({ error: 'Forbidden' });
         const [result] = await pool.execute(
             'DELETE FROM Label WHERE label_id = ?',
             [id]

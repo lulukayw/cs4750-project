@@ -1,12 +1,10 @@
 import { useState } from 'react';
-import { useAuth } from '../auth/AuthContext.jsx';
 import * as data from '../data.js';
 import { formatShortDate } from '../dates.js';
 import Modal from './Modal.jsx';
 
 // Pending invites to join groups; accepting adds you to the group
 export default function InvitesModal({ invites, onClose, onChanged }) {
-  const { user } = useAuth();
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState('');
 
@@ -14,8 +12,8 @@ export default function InvitesModal({ invites, onClose, onChanged }) {
     setBusyId(invite.invite_id);
     setError('');
     try {
-      if (accept) await data.acceptInvite(invite.invite_id, user);
-      else await data.cancelInvite(invite.invite_id, user);
+      if (accept) await       data.acceptInvite(invite.invite_id);
+            else await data.cancelInvite(invite.invite_id);
       await onChanged(accept ? invite.group_id : null);
     } catch (err) {
       setError(err.message);
