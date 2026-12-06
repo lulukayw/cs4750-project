@@ -1,0 +1,5 @@
+#!include:.gitignore
+!client/dist/
+.git/
+.gitignore
+.claude/

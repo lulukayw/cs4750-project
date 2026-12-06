@@ -25,6 +25,7 @@ dist-ssr
 
 # Secrets: never commit this
 .env
+app.yaml
 
 # Local SQL drafts
 sql_test/
