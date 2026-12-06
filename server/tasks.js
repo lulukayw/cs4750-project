@@ -99,6 +99,7 @@ router.post('/', async (req, res) => {
     if (repeat !== null) {
         if (typeof repeat !== 'object') return res.status(400).json({ error: 'Invalid repeat settings' });
         const frequency = String(repeat.frequency ?? '').trim();
+        if (!FREQUENCIES.includes(frequency)) return res.status(400).json({ error: 'Frequency must be daily, weekly, biweekly, or monthly' });
         const rotation = repeat.rotation ?? [];
 
         if (!Array.isArray(rotation) || rotation.length === 0 || !rotation.every(isId)) return res.status(400).json({ error: 'Repeat rotation must be an array of valid user ids' });
@@ -125,6 +126,10 @@ router.post('/', async (req, res) => {
 
         const people = parsedRepeat ? parsedRepeat.rotationIds : assigneeIds;
         if (!people.every(id => members.has(id))) return res.status(400).json({ error: 'Everyone assigned must be a member of the group' });
+
+        const [labelRows] = await conn.execute('SELECT label_id FROM Label WHERE group_id = ?;', [groupId]);
+        const groupLabels = new Set(labelRows.map(l => l.label_id));
+        if (!parsedLabelIds.every(id => groupLabels.has(id))) return res.status(400).json({ error: 'Label does not belong to this group' });
 
         await conn.beginTransaction();
 
@@ -211,6 +216,11 @@ router.patch('/:id', async (req, res) => {
         const members = new Set(memberRows.map(r => r.user_id));
 
         if (!members.has(userId)) return res.status(403).json({ error: 'You are not a member of this group' });
+
+        if (complete) {
+            const [cycles] = await pool.execute('SELECT 1 FROM Task_Cycle WHERE task_id = ?;', [id]);
+            if (cycles.length > 0) return res.status(400).json({ error: 'A repeating task moves to the next person instead' });
+        }
 
         await pool.execute(
             'UPDATE Task SET is_complete = ? WHERE task_id = ?;',

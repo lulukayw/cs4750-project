@@ -200,6 +200,14 @@ router.post('/:groupId/invites', async (req, res) => {
             await conn.rollback();
             return res.status(403).json({error: 'Forbidden'});
         }
+        const [existing] = await conn.execute(
+            'SELECT 1 FROM User_Group JOIN `User` ON `User`.user_id = User_Group.user_id WHERE User_Group.group_id = ? AND `User`.email = ? UNION SELECT 1 FROM Invite WHERE group_id = ? AND invitee = ? AND has_accepted = FALSE AND is_cancelled = FALSE;',
+            [groupId, invitee, groupId, invitee]
+        );
+        if (existing.length > 0) {
+            await conn.rollback();
+            return res.status(409).json({ error: 'That person is already a member or has a pending invite' });
+        }
         const [result] = await conn.execute('INSERT INTO Invite (invitee, invited_by, group_id) VALUES (?, ?, ?);', [invitee, invitedBy, groupId]);
         await conn.commit();
         return res.status(201).json({invite_id: result.insertId});

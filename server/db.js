@@ -18,6 +18,7 @@ const pool = mysql.createPool({
   database: process.env.DB_NAME,
   waitForConnections: true,
   connectionLimit: 5,
+  dateStrings: true,
 });
 
 export default pool;
