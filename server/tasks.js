@@ -383,18 +383,47 @@ export async function stopTaskRepeat(taskId) {
 }
 */
 router.delete('/:id/cycle', async (req, res) => {
+    const userId = req.userId;
+    const taskId = Number(req.params.id);
 
-    const id = Number(req.params.id);
+    if (!Number.isInteger(taskId) || taskId < 1) return res.status(400).json({ error: 'Invalid task id' });
 
+    const conn = await pool.getConnection();
     try {
-        const [result] = await pool.execute();
+        const [taskRows] = await conn.execute('SELECT group_id FROM Task WHERE task_id = ?;', [taskId]);
+        if (taskRows.length === 0) return res.status(404).json({ error: 'Task not found' });
 
-        res.json({ response });
+        const groupId = taskRows[0].group_id;
+
+        const [memberRows] = await conn.execute('SELECT user_id FROM User_Group WHERE group_id = ?;', [groupId]);
+        const members = new Set(memberRows.map(r => r.user_id));
+        if (!members.has(userId)) return res.status(403).json({ error: 'You are not a member of this group' });
+
+        const [cycleRows] = await conn.execute('SELECT cycle_id FROM Task_Cycle WHERE task_id = ?;', [taskId]);
+        if (cycleRows.length === 0) return res.status(404).json({ error: 'This task does not repeat' });
+
+        const cycleId = cycleRows[0].cycle_id;
+
+        await conn.beginTransaction();
+
+        await conn.execute('DELETE FROM Task_Cycle WHERE task_id = ?;', [taskId]);
+
+        const [usage] = await conn.execute('SELECT COUNT(*) AS count FROM Task_Cycle WHERE cycle_id = ?;', [cycleId]);
+        if (usage[0].count === 0) {
+            await conn.execute('DELETE FROM Cycle WHERE cycle_id = ?;', [cycleId]);
+        }
+
+        await conn.commit();
+        res.json({ message: 'Task no longer repeats' });
     } catch (err) {
+        await conn.rollback();
         console.error(err);
         res.status(500).json({ error: 'Database error' });
+    } finally {
+        conn.release();
     }
 });
+
 
 // POST /api/tasks/:id/cycle/advance  -> { task }
 // "Done" for a recurring task: current_position moves to the next slot (wrapping to 0), User_Task
