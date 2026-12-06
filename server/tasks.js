@@ -224,6 +224,55 @@ router.patch('/:id', async (req, res) => {
     }
 });
 
+// PUT /api/tasks/:id  { name, description, dueDate, assignees }
+router.put('/:id', async (req, res) => {
+    const userId = req.userId;
+    const taskId = Number(req.params.id);
+    const name = String(req.body.name ?? '').trim();
+    const description = String(req.body.description ?? '').trim() || null;
+    const dueDate = req.body.dueDate || null;
+    const assignees = req.body.assignees;
+
+    if (!isId(taskId)) return res.status(400).json({ error: 'Invalid task id' });
+    if (!name) return res.status(400).json({ error: 'Task name is required' });
+    if (!Array.isArray(assignees) || !assignees.every(isId)) return res.status(400).json({ error: 'Invalid assignees' });
+    const conn = await pool.getConnection();
+    try {
+        const [rows] = await conn.execute(
+            'SELECT Task_Cycle.cycle_id FROM Task JOIN User_Group ON User_Group.group_id = Task.group_id LEFT JOIN Task_Cycle ON Task_Cycle.task_id = Task.task_id WHERE Task.task_id = ? AND User_Group.user_id = ?;',
+            [taskId, req.userId]
+        );
+        if (rows.length === 0) return res.status(404).json({ error: 'Task not found' });
+
+        const repeats = rows[0].cycle_id !== null;
+        if (repeats && !dueDate) return res.status(400).json({ error: 'A repeating task needs a due date' });
+
+        await conn.beginTransaction();
+
+        await conn.execute(
+            'UPDATE Task SET name = ?, description = ?, due_date = ? WHERE task_id = ?;',
+            [name, description, dueDate, taskId]
+        );
+
+        if (!repeats) {
+            await conn.execute('DELETE FROM User_Task WHERE task_id = ?;', [taskId]);
+            for (const id of assignees) {
+                await conn.execute('INSERT INTO User_Task (user_id, task_id) VALUES (?, ?);', [id, taskId]);
+            }
+        }
+
+        await conn.commit();
+        res.json({ message: 'Update successful' });
+    } catch (err) {
+        await conn.rollback();
+        if (err.code === 'ER_SIGNAL_EXCEPTION') return res.status(400).json({ error: err.sqlMessage });
+        console.error(err);
+        res.status(500).json({ error: 'Database error' });
+    } finally {
+        conn.release();
+    }
+});
+
 // PUT /api/tasks/:id/labels  { labelIds }   Replaces the task's labels with exactly this set.
 // Every label must belong to the task's group (400 otherwise).
 /*

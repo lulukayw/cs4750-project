@@ -47,6 +47,11 @@ export async function setTaskComplete(taskId, isComplete) {
   return api(`/tasks/${taskId}`, { method: 'PATCH', body: { is_complete: isComplete } });
 }
 
+// PUT /api/tasks/:id  { name, description, dueDate, assignees }
+export async function updateTask(taskId, fields) {
+  return api(`/tasks/${taskId}`, { method: 'PUT', body: fields });
+}
+
 // GET /api/tasks?userId=  -> every task in the user's groups, with group_name and assignees (user ids)
 export async function listMyTasks(user) {
   return (await api(`/tasks?userId=${user.user_id}`)).tasks;
