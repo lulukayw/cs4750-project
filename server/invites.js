@@ -94,7 +94,7 @@ router.post('/:id/cancel', async (req, res) => {
     try {
         const [rows] = await pool.execute(
             'SELECT `User`.user_id AS invitee_id, EXISTS (SELECT 1 FROM User_Group WHERE User_Group.group_id = Invite.group_id AND User_Group.user_id = ?) AS is_member FROM Invite LEFT JOIN `User` ON Invite.invitee = `User`.email WHERE Invite.invite_id = ? AND has_accepted = FALSE AND is_cancelled = FALSE',
-            [id, id]
+            [user_id, id]
         );
 
         if (rows.length === 0) return res.status(404).json({ error: 'Invite not found' });

@@ -7,6 +7,14 @@ const isId = (v) => Number.isInteger(Number(v)) && Number(v) >= 1;
 const FREQUENCIES = ['daily', 'weekly', 'biweekly', 'monthly'];
 const INTERVALS = { daily: 'INTERVAL 1 DAY', weekly: 'INTERVAL 7 DAY', biweekly: 'INTERVAL 14 DAY', monthly: 'INTERVAL 1 MONTH', };
 
+// Call inside a transaction, after the task or its Task_Cycle row is deleted
+async function deleteCycleIfUnused(conn, cycleId) {
+    const [usage] = await conn.execute('SELECT COUNT(*) AS count FROM Task_Cycle WHERE cycle_id = ?;', [cycleId]);
+    if (usage[0].count === 0) {
+        await conn.execute('DELETE FROM Cycle WHERE cycle_id = ?;', [cycleId]);
+    }
+}
+
 // GET /api/tasks?userId=  -> every task in the user's groups, with group_name and assignees (user ids)
 /*
 export async function listMyTasks(user) {
@@ -406,10 +414,7 @@ router.delete('/:id/cycle', async (req, res) => {
 
         await conn.execute('DELETE FROM Task_Cycle WHERE task_id = ?;', [taskId]);
 
-        const [usage] = await conn.execute('SELECT COUNT(*) AS count FROM Task_Cycle WHERE cycle_id = ?;', [cycleId]);
-        if (usage[0].count === 0) {
-            await conn.execute('DELETE FROM Cycle WHERE cycle_id = ?;', [cycleId]);
-        }
+        await deleteCycleIfUnused(conn, cycleId);
 
         await conn.commit();
         res.json({ message: 'Task no longer repeats' });
@@ -531,7 +536,11 @@ router.delete('/:id', async (req, res) => {
 
         await conn.beginTransaction();
 
+        const [cycleRows] = await conn.execute('SELECT cycle_id FROM Task_Cycle WHERE task_id = ?;', [taskId]);
+
         await conn.execute('DELETE FROM Task WHERE task_id = ?;', [taskId]);
+
+        if (cycleRows.length > 0) await deleteCycleIfUnused(conn, cycleRows[0].cycle_id);
 
         await conn.commit();
         res.json({ message: 'Task deleted' });
