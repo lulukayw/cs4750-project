@@ -104,7 +104,11 @@ function GroupPage({ groupId }) {
   }
 
   async function cancelInvite(inviteId) {
-    await data.cancelInvite(inviteId);
+    try {
+      await data.cancelInvite(inviteId);
+    } catch (err) {
+      setNotice(err.message);
+    }
     load();
   }
 

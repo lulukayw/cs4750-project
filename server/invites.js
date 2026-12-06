@@ -93,17 +93,18 @@ router.post('/:id/cancel', async (req, res) => {
 
     try {
         const [rows] = await pool.execute(
-            'SELECT user_id, invited_by FROM Invite LEFT JOIN `User` ON Invite.invitee = `User`.email WHERE Invite.invite_id = ? AND has_accepted = FALSE AND is_cancelled = FALSE',
-            [id]
+            'SELECT `User`.user_id AS invitee_id, EXISTS (SELECT 1 FROM User_Group WHERE User_Group.group_id = Invite.group_id AND User_Group.user_id = ?) AS is_member FROM Invite LEFT JOIN `User` ON Invite.invitee = `User`.email WHERE Invite.invite_id = ? AND has_accepted = FALSE AND is_cancelled = FALSE',
+            [id, id]
         );
 
         if (rows.length === 0) return res.status(404).json({ error: 'Invite not found' });
-        if (rows[0].user_id !== user_id && rows[0].invited_by !== user_id) return res.status(403).json({ error: 'Not authorized' });
+        if (rows[0].invitee_id !== user_id && !rows[0].is_member) return res.status(403).json({ error: 'Not authorized' });
 
         const [result] = await pool.execute(
-            'UPDATE Invite SET is_cancelled = TRUE WHERE invite_id = ?',
+            'UPDATE Invite SET is_cancelled = TRUE WHERE invite_id = ? AND has_accepted = FALSE AND is_cancelled = FALSE',
             [id]
         );
+        if (result.affectedRows === 0) return res.status(409).json({ error: 'Invite is no longer pending' });
 
         res.json({ message: 'Invite canceled' });
     } catch (err) {
