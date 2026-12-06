@@ -171,6 +171,9 @@ router.delete('/:groupId/members/:userId', async (req, res) => {
         const [resTask] = await conn.execute(`DELETE FROM User_Task WHERE user_id = ? and task_id IN (
             SELECT task_id FROM Task WHERE group_id = ?
         );`, [userId, groupId]);
+        await conn.execute(`DELETE FROM User_Cycle WHERE user_id = ? AND cycle_id IN (
+            SELECT Task_Cycle.cycle_id FROM Task_Cycle JOIN Task ON Task.task_id = Task_Cycle.task_id WHERE Task.group_id = ?
+        );`, [userId, groupId]);
         await conn.commit();
         return res.status(200).json({ ok: true })
     } catch (err) {
