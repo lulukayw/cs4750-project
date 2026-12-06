@@ -4,6 +4,7 @@ import pool from './db.js';
 const router = express.Router();
 
 const isId = (v) => Number.isInteger(Number(v)) && Number(v) >= 1;
+const FREQUENCIES = ['daily', 'weekly', 'biweekly', 'monthly'];
 
 // GET /api/tasks?userId=  -> every task in the user's groups, with group_name and assignees (user ids)
 /*
@@ -288,16 +289,91 @@ export async function setTaskRepeat(taskId, { frequency, rotation }) {
 }
 */
 router.put('/:id/cycle', async (req, res) => {
+    const userId = req.userId;
+    const taskId = Number(req.params.id);
+    const frequency = String(req.body.frequency ?? '').trim();
+    const rotation = req.body.rotation ?? [];
 
+    if (!Number.isInteger(taskId) || taskId < 1) return res.status(400).json({ error: 'Invalid task id' });
+    if (!FREQUENCIES.includes(frequency)) return res.status(400).json({ error: 'Frequency must be daily, weekly, biweekly, or monthly' });
+    if (!Array.isArray(rotation) || rotation.length === 0 || !rotation.every(isId)) return res.status(400).json({ error: 'Rotation must be an array of valid user ids' });
+
+    const rotationIds = rotation.map(r => Number(r));
+    if (new Set(rotationIds).size !== rotationIds.length) return res.status(400).json({ error: 'Each person can appear only once in the rotation' });
+
+    const conn = await pool.getConnection();
     try {
-        const [rows] = await pool.execute();
+        const [taskRows] = await conn.execute('SELECT group_id, due_date FROM Task WHERE task_id = ?;', [taskId]);
+        if (taskRows.length === 0) return res.status(404).json({ error: 'Task not found' });
 
-        res.json({ response });
+        const groupId = taskRows[0].group_id;
+        if (!taskRows[0].due_date) return res.status(400).json({ error: 'A repeating task needs a due date' });
+
+        const [memberRows] = await conn.execute('SELECT user_id FROM User_Group WHERE group_id = ?;', [groupId]);
+        const members = new Set(memberRows.map(r => r.user_id));
+        if (!members.has(userId)) return res.status(403).json({ error: 'You are not a member of this group' });
+        if (!rotationIds.every(id => members.has(id))) return res.status(400).json({ error: 'Everyone in the rotation must be a member of the group' });
+
+        const [cycleRows] = await conn.execute(
+            'SELECT cycle_id, current_position FROM Task_Cycle NATURAL JOIN Cycle WHERE task_id = ?;',
+            [taskId]
+        );
+
+        await conn.beginTransaction();
+
+        let cycleId;
+        let position = 0;
+
+        if (cycleRows.length === 0) {
+            const [result] = await conn.execute(
+                'INSERT INTO Cycle (frequency, current_position) VALUES (?, ?);',
+                [frequency, 0]
+            );
+            cycleId = result.insertId;
+
+            await conn.execute(
+                'INSERT INTO Task_Cycle (task_id, cycle_id) VALUES (?, ?);',
+                [taskId, cycleId]
+            );
+        } else {
+            cycleId = cycleRows[0].cycle_id;
+            position = cycleRows[0].current_position < rotationIds.length ? cycleRows[0].current_position : 0;
+
+            await conn.execute(
+                'UPDATE Cycle SET frequency = ?, current_position = ? WHERE cycle_id = ?;',
+                [frequency, position, cycleId]
+            );
+
+            await conn.execute('DELETE FROM User_Cycle WHERE cycle_id = ?;', [cycleId]);
+        }
+
+        for (let i = 0; i < rotationIds.length; i++) {
+            await conn.execute(
+                'INSERT INTO User_Cycle (user_id, cycle_id, user_position) VALUES (?, ?, ?);',
+                [rotationIds[i], cycleId, i]
+            );
+        }
+
+        await conn.execute('DELETE FROM User_Task WHERE task_id = ?;', [taskId]);
+        await conn.execute(
+            'INSERT INTO User_Task (user_id, task_id) VALUES (?, ?);',
+            [rotationIds[position], taskId]
+        );
+
+        await conn.commit();
+        res.json({ message: 'Update successful' });
     } catch (err) {
+        await conn.rollback();
+        if (err.code === 'ER_SIGNAL_EXCEPTION') return res.status(400).json({ error: err.sqlMessage });
+        if (err.code === 'ER_NO_REFERENCED_ROW_2') return res.status(400).json({ error: 'Referenced user does not exist' });
+        if (err.code === 'ER_CHECK_CONSTRAINT_VIOLATED') return res.status(400).json({ error: 'Some fields are invalid' });
         console.error(err);
         res.status(500).json({ error: 'Database error' });
+    } finally {
+        conn.release();
     }
 });
+
 
 // DELETE /api/tasks/:id/cycle   Stops the task repeating. Removes its Task_Cycle row (and the Cycle,
 // if no other task uses it). Whoever is assigned now stays assigned.
@@ -307,6 +383,8 @@ export async function stopTaskRepeat(taskId) {
 }
 */
 router.delete('/:id/cycle', async (req, res) => {
+
+    const id = Number(req.params.id);
 
     try {
         const [result] = await pool.execute();
@@ -328,6 +406,8 @@ export async function advanceRecurringTask(taskId) {
 }
 */
 router.post('/:id/cycle/advance', async (req, res) => {
+
+    const id = Number(req.params.id);
 
     try {
         const [rows] = await pool.execute();
