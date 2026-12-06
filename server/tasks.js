@@ -288,15 +288,14 @@ router.put('/:id/labels', async (req, res) => {
     if (!Number.isInteger(taskId) || taskId < 1) return res.status(400).json({ error: 'Invalid task id' });
     if (!Array.isArray(labelIds) || !labelIds.every(isId)) return res.status(400).json({ error: 'Label ids must be an array of valid label ids' });
 
-    const processedLabels = labelIds.map(l => Number(l));
+    const processedLabels = [...new Set(labelIds.map(l => Number(l)))];
 
     const conn = await pool.getConnection();
     try {
-        const [group] = await conn.execute('SELECT group_id FROM Task WHERE task_id = ?', [id]);
+        const [taskRows] = await conn.execute('SELECT group_id FROM Task WHERE task_id = ?;', [taskId]);
+        if (taskRows.length === 0) return res.status(404).json({ error: 'Task not found' });
 
-        const groupId = group.group_id;
-
-        if (!groupId) return res.status(400).json({ error: 'Invalid task id' });
+        const groupId = taskRows[0].group_id;
 
         const [memberRows] = await conn.execute('SELECT user_id FROM User_Group WHERE group_id = ?;', [groupId]);
         const members = new Set(memberRows.map(r => r.user_id));
@@ -306,13 +305,13 @@ router.put('/:id/labels', async (req, res) => {
         const [labelRows] = await conn.execute('SELECT label_id FROM Label WHERE group_id = ?', [groupId]);
         const labels = new Set(labelRows.map(l => l.label_id));
 
-        processedLabels.forEach((label) => {
-            if (!labels.has(label)) return res.status(400).json({ error: 'Label does not belong to this group' });
-        })
+        if (!processedLabels.every(label => labels.has(label))) {
+            return res.status(400).json({ error: 'Label does not belong to this group' });
+        }
 
         await conn.beginTransaction();
 
-        const [rows] = await conn.execute(
+        await conn.execute(
             'DELETE FROM Task_Label WHERE task_id = ?',
             [taskId]
         );
@@ -324,7 +323,8 @@ router.put('/:id/labels', async (req, res) => {
             );
         }
 
-        res.json({ message: 'Update sucessful' });
+        await conn.commit();
+        res.json({ message: 'Update successful' });
     } catch (err) {
         await conn.rollback();
         console.error(err);
