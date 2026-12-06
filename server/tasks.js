@@ -240,7 +240,7 @@ router.put('/:id', async (req, res) => {
     const taskId = Number(req.params.id);
     const name = String(req.body.name ?? '').trim();
     const description = String(req.body.description ?? '').trim() || null;
-    const dueDate = req.body.dueDate || null;
+    const dueDate = req.body.dueDate ? String(req.body.dueDate).trim() : null;
     const assignees = req.body.assignees;
 
     if (!isId(taskId)) return res.status(400).json({ error: 'Invalid task id' });
@@ -266,7 +266,7 @@ router.put('/:id', async (req, res) => {
 
         if (!repeats) {
             await conn.execute('DELETE FROM User_Task WHERE task_id = ?;', [taskId]);
-            for (const id of assignees) {
+            for (const id of new Set(assignees.map(Number))) {
                 await conn.execute('INSERT INTO User_Task (user_id, task_id) VALUES (?, ?);', [id, taskId]);
             }
         }
@@ -276,6 +276,7 @@ router.put('/:id', async (req, res) => {
     } catch (err) {
         await conn.rollback();
         if (err.code === 'ER_SIGNAL_EXCEPTION') return res.status(400).json({ error: err.sqlMessage });
+        if (err.code === 'ER_CHECK_CONSTRAINT_VIOLATED' || err.code === 'ER_DATA_TOO_LONG' || err.code === 'ER_TRUNCATED_WRONG_VALUE') return res.status(400).json({ error: 'Some fields are invalid' });
         console.error(err);
         res.status(500).json({ error: 'Database error' });
     } finally {
@@ -533,7 +534,9 @@ router.post('/:id/cycle/advance', async (req, res) => {
             return res.status(400).json({ error: "No one is left in this task's rotation" });
         }
 
-        const nextPosition = (cycle.current_position + 1) % rotation.length;
+        const [assigned] = await conn.execute('SELECT user_id FROM User_Task WHERE task_id = ?;', [taskId]);
+        const turn = rotation.indexOf(assigned[0]?.user_id);
+        const nextPosition = (turn === -1 ? cycle.current_position : turn + 1) % rotation.length;
         const nextUserId = rotation[nextPosition];
 
         await conn.execute('UPDATE Cycle SET current_position = ? WHERE cycle_id = ?;', [nextPosition, cycle.cycle_id]);

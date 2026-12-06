@@ -98,7 +98,7 @@ router.post('/', async (req, res) => {
 })
 
 router.patch('/:groupId', async (req, res) => {
-    const { name } = req.body;
+    const name = text(req.body.name);
     const { groupId } = req.params;
     if (!name || !groupId) {
         return res.status(400).json({ error: 'Invalid parameters' });
