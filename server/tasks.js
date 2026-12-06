@@ -5,6 +5,7 @@ const router = express.Router();
 
 const isId = (v) => Number.isInteger(Number(v)) && Number(v) >= 1;
 const FREQUENCIES = ['daily', 'weekly', 'biweekly', 'monthly'];
+const INTERVALS = {daily: 'INTERVAL 1 DAY', weekly: 'INTERVAL 7 DAY', biweekly: 'INTERVAL 14 DAY', monthly: 'INTERVAL 1 MONTH',};
 
 // GET /api/tasks?userId=  -> every task in the user's groups, with group_name and assignees (user ids)
 /*
@@ -435,16 +436,81 @@ export async function advanceRecurringTask(taskId) {
 }
 */
 router.post('/:id/cycle/advance', async (req, res) => {
+    const userId = req.userId;
+    const taskId = Number(req.params.id);
 
-    const id = Number(req.params.id);
+    if (!Number.isInteger(taskId) || taskId < 1) return res.status(400).json({ error: 'Invalid task id' });
 
+    const conn = await pool.getConnection();
     try {
-        const [rows] = await pool.execute();
+        const [taskRows] = await conn.execute('SELECT group_id FROM Task WHERE task_id = ?;', [taskId]);
+        if (taskRows.length === 0) return res.status(404).json({ error: 'Task not found' });
 
-        res.json({ response });
+        const [memberRows] = await conn.execute('SELECT user_id FROM User_Group WHERE group_id = ?;', [taskRows[0].group_id]);
+        const members = new Set(memberRows.map(r => r.user_id));
+        if (!members.has(userId)) return res.status(403).json({ error: 'You are not a member of this group' });
+
+        await conn.beginTransaction();
+
+        const [cycleRows] = await conn.execute(
+            'SELECT cycle_id, frequency, current_position FROM Task_Cycle NATURAL JOIN Cycle WHERE task_id = ? FOR UPDATE;',
+            [taskId]
+        );
+        if (cycleRows.length === 0) {
+            await conn.rollback();
+            return res.status(404).json({ error: 'This task does not repeat' });
+        }
+        const cycle = cycleRows[0];
+
+        const [rotationRows] = await conn.execute(
+            'SELECT user_id FROM User_Cycle WHERE cycle_id = ? ORDER BY user_position;',
+            [cycle.cycle_id]
+        );
+        const rotation = rotationRows.map(r => r.user_id);
+        if (rotation.length === 0) {
+            await conn.rollback();
+            return res.status(400).json({ error: "No one is left in this task's rotation" });
+        }
+
+        const nextPosition = (cycle.current_position + 1) % rotation.length;
+        const nextUserId = rotation[nextPosition];
+
+        await conn.execute('UPDATE Cycle SET current_position = ? WHERE cycle_id = ?;', [nextPosition, cycle.cycle_id]);
+
+        await conn.execute(
+            'DELETE FROM User_Task WHERE task_id IN (SELECT task_id FROM Task_Cycle WHERE cycle_id = ?);',
+            [cycle.cycle_id]
+        );
+        await conn.execute(
+            'INSERT INTO User_Task (user_id, task_id) SELECT ?, task_id FROM Task_Cycle WHERE cycle_id = ?;',
+            [nextUserId, cycle.cycle_id]
+        );
+
+        await conn.execute(
+            `UPDATE Task SET due_date = DATE_ADD(due_date, ${INTERVALS[cycle.frequency]}), is_complete = FALSE WHERE task_id = ?;`,
+            [taskId]
+        );
+
+        await conn.commit();
+
+        const [updated] = await conn.execute(
+            'SELECT task_id, name, description, group_id, due_date, is_complete FROM Task WHERE task_id = ?;',
+            [taskId]
+        );
+        const task = {
+            ...updated[0],
+            assignees: [nextUserId],
+            cycle: { cycle_id: cycle.cycle_id, frequency: cycle.frequency, current_position: nextPosition, rotation },
+        };
+
+        res.json({ task });
     } catch (err) {
+        await conn.rollback();
+        if (err.code === 'ER_SIGNAL_EXCEPTION') return res.status(400).json({ error: err.sqlMessage });
         console.error(err);
         res.status(500).json({ error: 'Database error' });
+    } finally {
+        conn.release();
     }
 });
 
