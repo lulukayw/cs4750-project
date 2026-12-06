@@ -1,6 +1,7 @@
 import express from 'express';
 import pool from './db.js';
 import bcrypt from 'bcryptjs';
+import { text } from './validate.js';
 
 const router = express.Router();
 
@@ -38,7 +39,7 @@ router.get('/:id/phones', async (req, res) => {
 // POST /api/users/:id/phones  { phone }
 router.post('/:id/phones', async (req, res) => {
     const id = Number(req.params.id);
-    const num = (req.body.phone ?? '').trim();
+    const num = text(req.body.phone);
 
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid id.' });
 
@@ -95,9 +96,9 @@ router.delete('/:id/phones/:phone', async (req, res) => {
 // PATCH /api/users/:id  { email, firstName, lastName }  -> { user }
 router.patch('/:id', async (req, res) => {
     const id = Number(req.params.id);
-    const firstName = (req.body.firstName ?? '').trim();
-    const lastName = (req.body.lastName ?? '').trim();
-    const email = (req.body.email ?? '').trim().toLowerCase();
+    const firstName = text(req.body.firstName);
+    const lastName = text(req.body.lastName);
+    const email = text(req.body.email).toLowerCase();
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid id.' });
     if (!email || !firstName || !lastName) {
         return res.status(400).json({ error: 'Email, first name, and last name are required' });
@@ -129,8 +130,8 @@ router.patch('/:id', async (req, res) => {
 // PUT /api/users/:id/password  { currentPassword, newPassword }
 router.put('/:id/password', async (req, res) => {
     const id = Number(req.params.id);
-    const currentPassword = (req.body.currentPassword ?? '');
-    const newPassword = (req.body.newPassword ?? '');
+    const currentPassword = typeof req.body.currentPassword === 'string' ? req.body.currentPassword : '';
+    const newPassword = typeof req.body.newPassword === 'string' ? req.body.newPassword : '';
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid id.' });
     if (!currentPassword || !newPassword) return res.status(400).json({ error: 'Current and new password required' });
     if (newPassword.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });

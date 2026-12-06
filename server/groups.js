@@ -1,5 +1,6 @@
 import express from 'express'
 import pool from './db.js'
+import { text } from './validate.js';
 
 const router = express.Router()
 
@@ -74,7 +75,7 @@ router.get('/:groupId', async (req, res) => {
 })
 
 router.post('/', async (req, res) => {
-    const {name} = req.body;
+    const name = text(req.body.name);
     const createdBy = req.userId;
     if (!name) {
         return res.status(400).json({error: 'Invalid parameters'});
@@ -187,7 +188,7 @@ router.delete('/:groupId/members/:userId', async (req, res) => {
 
 router.post('/:groupId/invites', async (req, res) => {
     const { groupId } = req.params;
-    const invitee = (req.body.invitee ?? '').trim().toLowerCase();
+    const invitee = text(req.body.invitee).toLowerCase();
     const invitedBy = req.userId;
     if (!invitee || !groupId) {
         return res.status(400).json({error: 'Invalid parameters'});
@@ -251,8 +252,8 @@ router.get('/:id/labels', async (req, res) => {
 // POST /api/groups/:id/labels  { name, color }  -> { label }   (409 if the group already has that name)
 router.post('/:id/labels', async (req, res) => {
     const id = Number(req.params.id);
-    const name = (req.body.name ?? '').trim();
-    const color = (req.body.color ?? '').trim();
+    const name = text(req.body.name);
+    const color = text(req.body.color);
 
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid group id' });
     if (!color || !name || color.length !== 7) return res.status(400).json({ error: 'Invalid color or name' });

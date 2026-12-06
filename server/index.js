@@ -1,4 +1,5 @@
 import express from 'express';
+import 'express-async-errors';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pool from './db.js';
@@ -47,3 +48,11 @@ app.use((req, res) => res.sendFile(path.join(dist, 'index.html')));
 
 const port = process.env.PORT || 8080;
 app.listen(port, () => console.log(`Listening on ${port}`));
+
+// Anything a route throws lands here instead of crashing the server
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status ?? 500;
+  if (status >= 500) console.error(err);
+  res.status(status).json({ error: status >= 500 ? 'Internal server error' : 'Invalid request' });
+});

@@ -2,6 +2,7 @@ import express from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import pool from './db.js';
+import { text } from './validate.js';
 
 const router = express.Router();
 
@@ -15,11 +16,11 @@ const PHONE_RE = /^[+]?[0-9 ().-]{7,20}$/; // same as chk_user_phone_format
 
 // POST /api/auth/signup  { firstName, lastName, email, password, phones?: string[] }
 router.post('/signup', async (req, res) => {
-  const firstName = (req.body.firstName ?? '').trim();
-  const lastName = (req.body.lastName ?? '').trim();
-  const email = (req.body.email ?? '').trim().toLowerCase();
-  const password = req.body.password ?? '';
-  const phones = (req.body.phones ?? []).map((p) => String(p).trim()).filter(Boolean);
+  const firstName = text(req.body.firstName);
+  const lastName = text(req.body.lastName);
+  const email = text(req.body.email).toLowerCase();
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+  const phones = (Array.isArray(req.body.phones) ? req.body.phones : []).map(text).filter(Boolean);
 
   if (!firstName || !lastName) return res.status(400).json({ error: 'First and last name are required' });
   if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'Enter a valid email address' });
@@ -59,8 +60,8 @@ router.post('/signup', async (req, res) => {
 
 // POST /api/auth/login  { email, password }
 router.post('/login', async (req, res) => {
-  const email = (req.body.email ?? '').trim().toLowerCase();
-  const password = req.body.password ?? '';
+  const email = text(req.body.email).toLowerCase();
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
   if (!email || !password) return res.status(400).json({ error: 'Email and password are required' });
 
   try {

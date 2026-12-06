@@ -1,5 +1,6 @@
 import express from 'express';
 import pool from './db.js';
+import { text } from './validate.js';
 
 const router = express.Router();
 
@@ -11,8 +12,8 @@ async function isLabelMember(labelId, userId) {
 // PATCH /api/labels/:id  { name, color }  -> { label }   (409 on a duplicate name)
 router.patch('/:id', async (req, res) => {
     const id = Number(req.params.id);
-    const name = (req.body.name ?? '').trim();
-    const color = (req.body.color ?? '').trim();
+    const name = text(req.body.name);
+    const color = text(req.body.color);
 
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid label id' });
     if (!color || !name || color.length !== 7) return res.status(400).json({ error: 'Invalid color or name' });
